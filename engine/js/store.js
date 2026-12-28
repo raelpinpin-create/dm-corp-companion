@@ -1,0 +1,98 @@
+// Immutable pub/sub store & RTDB slash-path patcher
+const listeners = new Set();
+
+const state = {
+  config: null,
+  publicState: null,
+  spotlight: null,
+  telegraph: null,
+  recentRolls: {},
+  myRolls: {},
+  seat: null, // pc_id or "party"
+  enrolled: false,
+  demoMode: false,
+  conn: "connecting", // "live" | "demo" | "offline" | "error"
+  errorMsg: "",
+  activeTab: "me", // mobile: me | bonds | world
+  diceInputMode: localStorage.getItem("dmc_dice_mode") === "manual" ? "manual" : "digital",
+  polarity: localStorage.getItem("dmc_polarity") || "auto",
+  skinOverride: null,
+  lastDiceResult: null,
+  toast: "",
+};
+
+let toastTimer = null;
+
+export function getState() { return state; }
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function patch(partial) {
+  Object.assign(state, partial);
+  for (const fn of listeners) fn(state);
+}
+
+export function showToast(msg, ms = 2400) {
+  if (toastTimer) clearTimeout(toastTimer);
+  patch({ toast: msg });
+  toastTimer = setTimeout(() => patch({ toast: "" }), ms);
+}
+
+export function setDiceInputMode(mode) {
+  const m = mode === "manual" ? "manual" : "digital";
+  localStorage.setItem("dmc_dice_mode", m);
+  patch({ diceInputMode: m });
+}
+
+export function setPolarity(pol) {
+  const p = ["auto", "dark", "light"].includes(pol) ? pol : "auto";
+  localStorage.setItem("dmc_polarity", p);
+  patch({ polarity: p });
+}
+
+export function getSkin() {
+  const base = state.publicState?.campaign?.skin || {};
+  const id = state.skinOverride || base.id || state.config?.skinFallback || "neutral";
+  return { ...base, id, show_harm: state.skinOverride === "cozy_sol" ? false : (base.show_harm !== false) };
+}
+
+export function isSplitScene() {
+  const pcs = Object.values(state.publicState?.pcs || {});
+  const locs = new Set(pcs.map((p) => p?.location).filter(Boolean));
+  return locs.size > 1 || state.spotlight?.mode === "split";
+}
+
+export function isOnCamera(pcId) {
+  if (!isSplitScene()) return true;
+  const active = state.spotlight?.active_pc_ids;
+  if (!Array.isArray(active) || active.length === 0) return true;
+  return active.includes(pcId);
+}
+
+export function trackStatusKey(val, maxVal) {
+  const v = Number(val) || 0;
+  const m = Math.max(1, Number(maxVal) || 4);
+  if (v >= m) return "max";
+  if (v === m - 1) return "warn";
+  return "clear";
+}
+
+export function applyRtdbPatch(rootObj, relPath, val) {
+  const clean = String(relPath || "/").replace(/^\/+|\/+$/g, "");
+  if (!clean) return val === null ? {} : structuredClone(val);
+  const parts = clean.split("/");
+  const out = structuredClone(rootObj && typeof rootObj === "object" ? rootObj : {});
+  let cur = out;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const k = parts[i];
+    if (!cur[k] || typeof cur[k] !== "object") cur[k] = {};
+    cur = cur[k];
+  }
+  const leaf = parts[parts.length - 1];
+  if (val === null) delete cur[leaf];
+  else cur[leaf] = structuredClone(val);
+  return out;
+}

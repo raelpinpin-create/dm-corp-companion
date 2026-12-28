@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-skin="anime_academy">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <title>Asterion Academy — Resonance v1.2 Companion</title>
+  <link rel="stylesheet" href="../engine/css/app.css?v=2026.2.1">
+  <link rel="stylesheet" href="../engine/css/skins.css?v=2026.2.1">
+  <script type="importmap">
+    {
+      "imports": {
+        "@dmc/main": "../engine/js/main.js?v=2026.2.1",
+        "@dmc/world": "./world_config.js?v=2026.2.1"
+      }
+    }
+  </script>
+  <link rel="modulepreload" href="../engine/js/main.js?v=2026.2.1">
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import config from "@dmc/world";
+    import { bootCompanion } from "@dmc/main";
+    bootCompanion(config);
+  </script>
+</body>
+</html>

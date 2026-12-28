@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+node_modules/
+firebase_config.local.json
+.dm_corp_firebase.json
