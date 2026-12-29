@@ -7,7 +7,7 @@ import { createDiceDialogController, renderTelegraphCard } from "./components/te
 import { renderCampusPanel, renderSetpieceBanner } from "./components/world_drawers.js";
 import { el, replace } from "./dom_safe.js";
 import { closeDialogSmooth, initPopoverFallback, runViewTransition, wireDialogLightDismiss } from "./overlay_fx.js";
-import { getSkin, getState, patch, setPolarity, showToast, subscribe } from "./store.js";
+import { getSkin, getState, patch, setPolarity, setVoiceEnginePref, setVoiceFilter, showToast, subscribe, toggleRail } from "./store.js";
 import { createTransport } from "./transport.js";
 
 export async function bootCompanion(cfg) {
@@ -46,6 +46,8 @@ export async function bootCompanion(cfg) {
       const primary = st.seat && st.seat !== "party" && pcs.includes(st.seat) ? st.seat : pcs[0];
       diceDlg.open({ pcId: primary });
     },
+    getVoicePrefs: () => ({ engine: getState().voiceEnginePref, filter: getState().voiceFilter }),
+    onToggleFilter: () => setVoiceFilter(!getState().voiceFilter),
   });
 
   const sideRail = el("aside", { class: "side-rail", "aria-label": "Character and schedule" }, bossMount, railTabsMount, railBodyMount);
@@ -102,6 +104,7 @@ export async function bootCompanion(cfg) {
     h.dataset.slot = st.publicState?.campaign?.current_slot || "Morning";
     h.dataset.polarity = st.polarity;
     h.dataset.mobileTab = st.mobileTab;
+    h.dataset.rail = st.railOpen ? "open" : "closed";
 
     replace(toastMount, st.toast ? el("div", { class: "toast", role: "status", "aria-live": "polite" }, st.toast) : null);
 
@@ -123,6 +126,7 @@ export async function bootCompanion(cfg) {
     replace(headerMount, renderHeaderBar({
       state: st, onOpenSeatModal: openSeatModal, onOpenDemoAction: demoAct,
       onSetPolarity: setPolarity, onSetSkin: (sk) => patch({ skinOverride: sk }),
+      onToggleRail: toggleRail, onSetVoiceEngine: setVoiceEnginePref,
     }));
 
     const telNode = renderTelegraphCard({

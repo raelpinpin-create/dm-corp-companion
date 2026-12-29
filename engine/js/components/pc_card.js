@@ -113,14 +113,12 @@ export function renderPcCard({ pcId, pc, allItems, teamSync, onTapStat }) {
     el("div", { class: "tracks-pair" }, ...trackNodes),
     tags,
     el("div", { class: "stats-grid" }, ...statButtons),
-    // Compact 3-line Power Anchor on phones
-    el("div", { class: "power-anchor power-mobile-details" },
+    // Compact 3-line Power Anchor (always glanceable; full zones expand below)
+    el("div", { class: "power-anchor" },
       el("p", null, el("strong", null, `${skin.specialty_label || "Power"}: `), pcard.core_verb || "-"),
       el("p", { class: "muted" }, el("strong", null, "Limit: "), pcard.active_limit || "-"),
       el("p", { style: "color: var(--st-harm)" }, el("strong", null, "⊘ Hard NO: "), pcard.hard_nos || "-")
     ),
-    // Full 7-Line Power Card visible on desktop >= 960px
-    el("div", { class: "power-full-desktop" }, ...powerRows),
     goal
       ? el("div", { class: "goal-row" },
         el("span", null, el("strong", { class: "muted" }, `${skin.goal_label || "Goal"}: `), goal.title || "-"),
@@ -130,7 +128,7 @@ export function renderPcCard({ pcId, pc, allItems, teamSync, onTapStat }) {
         )
       )
       : null,
-    el("details", { class: "acc power-mobile-details", name: `pc-${pcId}` },
+    el("details", { class: "acc", name: `pc-${pcId}` },
       el("summary", null, `${skin.specialty_label || "Power"} Zones (Z1–Z4A)`),
       el("div", { class: "acc-body" }, ...powerRows.slice(2, 6))
     ),

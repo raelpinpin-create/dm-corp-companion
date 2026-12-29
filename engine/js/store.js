@@ -16,6 +16,9 @@ const state = {
   errorMsg: "",
   mobileTab: "story", // story | sheet | campus
   railTab: "me", // desktop side rail: me | partner | campus
+  railOpen: localStorage.getItem("dmc_rail_open") !== "false",
+  voiceEnginePref: localStorage.getItem("dmc_voice_engine") === "local" ? "local" : "auto",
+  voiceFilter: localStorage.getItem("dmc_voice_filter") !== "false",
   diceInputMode: localStorage.getItem("dmc_dice_mode") === "manual" ? "manual" : "digital",
   polarity: localStorage.getItem("dmc_polarity") || "auto",
   skinOverride: null,
@@ -47,6 +50,24 @@ export function setPolarity(pol) {
   const p = ["auto", "dark", "light"].includes(pol) ? pol : "auto";
   localStorage.setItem("dmc_polarity", p);
   patch({ polarity: p });
+}
+
+export function toggleRail() {
+  const next = !state.railOpen;
+  localStorage.setItem("dmc_rail_open", String(next));
+  patch({ railOpen: next });
+}
+
+export function setVoiceEnginePref(pref) {
+  const next = pref === "local" ? "local" : "auto";
+  localStorage.setItem("dmc_voice_engine", next);
+  patch({ voiceEnginePref: next });
+}
+
+export function setVoiceFilter(enabled) {
+  const next = Boolean(enabled);
+  localStorage.setItem("dmc_voice_filter", String(next));
+  patch({ voiceFilter: next });
 }
 
 export function getSkin() {

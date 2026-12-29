@@ -1,8 +1,8 @@
-// Primary Live Story Feed + In-UI Table Chat + Free Voice Dictation (Web Speech API)
+// Primary Live Story Feed + In-UI Table Chat + Live-Typing Auto-Filtered Hybrid Voice
 import { bandLabel, createDieSvg } from "../dice_2d6.js";
 import { el, replace, richTextNodes } from "../dom_safe.js";
 import { showToast } from "../store.js";
-import { createVoiceController, isVoiceSupported } from "../voice_input.js";
+import { cleanDictation, createVoiceController, isVoiceSupported } from "../voice_input.js";
 
 function renderFeedItem(msg, state) {
   if (!msg || typeof msg !== "object") return null;
@@ -41,11 +41,25 @@ function renderFeedItem(msg, state) {
 }
 
 // Persistent stage controller so live Firebase updates NEVER steal textarea focus or interrupt voice!
-export function createStoryStageController({ onSend, onOpenDice }) {
+export function createStoryStageController({ onSend, onOpenDice, getVoicePrefs, onToggleFilter }) {
   const listEl = el("div", { class: "feed-list", role: "log", "aria-live": "polite", "aria-label": "Live story feed" });
   const telSlot = el("div", { class: "feed-tel-slot" });
   const jumpBtn = el("button", { type: "button", class: "btn jump-btn", hidden: true }, "↓ New Story Beat");
-  const interimEl = el("p", { class: "voice-interim muted", hidden: true });
+  const voiceStatusTxt = el("span", { class: "voice-status-txt" }, "Listening · Live Typing");
+  const filterBtn = el("button", {
+    type: "button",
+    class: "chip voice-filter-btn",
+    "aria-pressed": "true",
+    title: "Automatically strip filler words, stutters, and fix punctuation while speaking",
+  }, "Auto-Filter: ON");
+  const voiceBar = el("div", { class: "voice-bar", role: "status", "aria-live": "polite", hidden: true },
+    el("div", { class: "voice-pill" },
+      el("span", { class: "voice-dot", "aria-hidden": "true" }),
+      voiceStatusTxt
+    ),
+    filterBtn
+  );
+
   const textarea = el("textarea", {
     id: "story-input",
     rows: "2",
@@ -53,10 +67,42 @@ export function createStoryStageController({ onSend, onOpenDice }) {
     placeholder: "Type or dictate your action / dialogue... (Enter sends, Shift+Enter newline)",
     "aria-label": "Your action or dialogue",
   });
+
   let tagMode = "rp";
   let draftKey = "dmc_draft_default";
   let draftTimer = null;
   let lastCount = 0;
+  let voiceBaseText = "";
+  let lastSpoken = { committed: "", interim: "", isFinal: false };
+
+  function autoGrowTextarea() {
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
+    textarea.scrollTop = textarea.scrollHeight;
+  }
+
+  function applyVoiceToTextarea({ committed, interim, isFinal }) {
+    lastSpoken = { committed, interim, isFinal };
+    const filterEnabled = getVoicePrefs?.().filter !== false;
+    const rawSpoken = [committed, interim].filter(Boolean).join(" ");
+    const cleaned = cleanDictation(rawSpoken, { isFinal, filterEnabled });
+    const sep = voiceBaseText && cleaned ? (/\s$/.test(voiceBaseText) ? "" : " ") : "";
+    textarea.value = `${voiceBaseText}${sep}${cleaned}`;
+    autoGrowTextarea();
+    localStorage.setItem(draftKey, textarea.value);
+  }
+
+  const syncFilterBtn = () => {
+    const on = getVoicePrefs?.().filter !== false;
+    filterBtn.setAttribute("aria-pressed", String(on));
+    filterBtn.textContent = on ? "Auto-Filter: ON" : "Auto-Filter: OFF";
+  };
+
+  filterBtn.addEventListener("click", () => {
+    onToggleFilter?.();
+    syncFilterBtn();
+    if (voice.isActive()) applyVoiceToTextarea(lastSpoken);
+  });
 
   const rpBtn = el("button", { type: "button", class: "chip", "aria-pressed": "true" }, "RP");
   const oocBtn = el("button", { type: "button", class: "chip", "aria-pressed": "false" }, "OOC");
@@ -70,36 +116,40 @@ export function createStoryStageController({ onSend, onOpenDice }) {
   const micBtn = el("button", {
     type: "button", class: "icon-btn mic-btn",
     "aria-label": isVoiceSupported() ? "Voice dictate" : "Voice dictation unavailable",
-    title: isVoiceSupported() ? "Voice dictate action" : "Use Chrome, Edge, or Safari for voice dictation",
+    title: isVoiceSupported() ? "Voice dictate action (live typing + auto-filter)" : "Use Chrome, Edge, or Safari for voice dictation",
     "aria-pressed": "false",
   }, "🎙️");
 
   const voice = createVoiceController({
-    onInterim: (txt) => {
-      interimEl.textContent = txt ? `Listening… "${txt}"` : "";
-      interimEl.hidden = !txt;
+    getPrefs: () => getVoicePrefs?.() || { engine: "auto", filter: true },
+    onTranscript: (payload) => applyVoiceToTextarea(payload),
+    onState: ({ active, statusText }) => {
+      micBtn.setAttribute("aria-pressed", String(active));
+      micBtn.textContent = active ? "⏹" : "🎙️";
+      micBtn.classList.toggle("is-listening", active);
+      textarea.classList.toggle("is-dictating", active);
+      voiceBar.hidden = !active;
+      if (statusText) voiceStatusTxt.textContent = statusText;
+      if (!active) voiceStatusTxt.textContent = "";
     },
-    onFinal: (chunk) => {
-      const sep = textarea.value && !/\s$/.test(textarea.value) ? " " : "";
-      textarea.value = `${textarea.value}${sep}${chunk}`;
-      localStorage.setItem(draftKey, textarea.value);
-    },
-    onState: (listening) => {
-      micBtn.setAttribute("aria-pressed", String(listening));
-      micBtn.textContent = listening ? "⏹" : "🎙️";
-      micBtn.classList.toggle("is-listening", listening);
-      if (!listening) interimEl.hidden = true;
-    },
-    onError: (msg) => showToast(msg, 3200),
+    onError: (msg) => showToast(msg, 4200),
   });
-  micBtn.addEventListener("click", () => voice.toggle());
+
+  micBtn.addEventListener("click", () => {
+    if (!voice.isActive()) {
+      voiceBaseText = textarea.value.trimEnd();
+      lastSpoken = { committed: "", interim: "", isFinal: false };
+      syncFilterBtn();
+    }
+    voice.toggle();
+  });
 
   const diceBtn = el("button", { type: "button", class: "icon-btn", "aria-label": "Open 2d6 dice tray", title: "2d6 Dice (Digital or Manual)" }, "🎲");
   diceBtn.addEventListener("click", () => onOpenDice());
 
   const sendBtn = el("button", { type: "submit", class: "btn btn-primary send-btn" }, "Send");
   const form = el("form", { class: "composer" },
-    interimEl,
+    voiceBar,
     el("div", { class: "composer-row" }, textarea, sendBtn),
     el("div", { class: "composer-bar" },
       el("div", { class: "chip-group" }, rpBtn, oocBtn),
@@ -112,11 +162,19 @@ export function createStoryStageController({ onSend, onOpenDice }) {
     el("span", { class: "muted", style: "font-size:.82rem" }, "Watch / Party View — read-only. Tap your name in the top bar to play or speak.")
   );
 
-  textarea.addEventListener("input", () => {
+  textarea.addEventListener("input", (e) => {
+    // If user manually edits while dictating, stop mic cleanly so their edits aren't overwritten
+    if (e.isTrusted && voice.isActive()) voice.stop();
+    autoGrowTextarea();
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => localStorage.setItem(draftKey, textarea.value), 250);
   });
   textarea.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && voice.isActive()) {
+      e.preventDefault();
+      voice.stop();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (e.isComposing || e.keyCode === 229) return;
@@ -125,13 +183,15 @@ export function createStoryStageController({ onSend, onOpenDice }) {
   });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (voice.isActive()) voice.stop();
     const txt = textarea.value.trim();
     if (!txt) return;
-    if (voice.isActive()) voice.stop();
     sendBtn.disabled = true;
     try {
       await onSend({ text: txt, tag: tagMode });
       textarea.value = "";
+      textarea.style.height = "";
+      voiceBaseText = "";
       localStorage.removeItem(draftKey);
     } catch (err) {
       showToast(err.message || "Could not send");
@@ -158,10 +218,12 @@ export function createStoryStageController({ onSend, onOpenDice }) {
   );
 
   function update(state, telNode) {
+    syncFilterBtn();
     const nextDraftKey = `dmc_draft_${state.config?.roomSlug || "demo"}_${state.seat || "party"}`;
     if (nextDraftKey !== draftKey) {
       draftKey = nextDraftKey;
       textarea.value = localStorage.getItem(draftKey) || "";
+      autoGrowTextarea();
     }
     const isWatch = state.seat === "party";
     form.hidden = isWatch;

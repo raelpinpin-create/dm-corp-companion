@@ -1,65 +1,579 @@
-// Free built-in Web Speech API dictation controller (zero API keys, zero servers)
-const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+// Hybrid Live-Typing + Auto-Filtered Voice Dictation Controller
+// Tier 1: Native Web Speech API (prefers Chrome 139+ on-device processLocally)
+// Tier 2: Lazy-loaded On-Device AI (Transformers.js + Xenova/whisper-tiny.en) for Electron/Brave/network-blocked browsers
+const win = typeof window !== "undefined" ? window : null;
+const nav = typeof navigator !== "undefined" ? navigator : null;
+const SpeechRec = win ? (win.SpeechRecognition || win.webkitSpeechRecognition || null) : null;
 
-export function isVoiceSupported() {
-  return Boolean(SpeechRec);
-}
+const TRANSFORMERS_CDN = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3";
+const WHISPER_MODEL = "Xenova/whisper-tiny.en";
+const TARGET_RATE = 16000;
+const RMS_THRESHOLD = 0.012;
+const SILENCE_COMMIT_MS = 1500;
+const MAX_UTTERANCE_SEC = 18;
+const TRANSCRIBE_INTERVAL_MS = 1500;
 
-export function createVoiceController({ onInterim, onFinal, onState, onError }) {
-  let rec = null;
-  let active = false;
+let localPipelinePromise = null;
+let webSpeechBlocked = false;
 
-  function stop() {
-    active = false;
-    if (rec) {
-      try { rec.stop(); } catch { /* ignore */ }
-      rec = null;
-    }
-    onState?.(false);
+export function cleanDictation(raw, { isFinal = false, filterEnabled = true } = {}) {
+  if (!raw) return "";
+  let s = String(raw);
+
+  // Always strip ASR/Whisper non-speech markers and special tokens
+  s = s.replace(/<\|[^|]*\|>/g, " ");
+  s = s.replace(/\[(?:blank_audio|inaudible|music|applause|laughter|silence|noise|cough|sigh)\]/gi, " ");
+  s = s.replace(/\((?:music|silence|applause|laughter|inaudible|blank audio)\)/gi, " ");
+
+  if (!filterEnabled) {
+    return s.replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").trim();
   }
 
-  function start() {
-    if (!SpeechRec) {
-      onError?.("Voice dictation isn't supported in this browser — try Chrome, Edge, or Safari.");
+  // Safe spoken punctuation (deliberately avoids "period" because of school periods!)
+  s = s.replace(/\b(?:new line|newline)\b/gi, "\n");
+  s = s.replace(/\bquestion mark\b/gi, "?");
+  s = s.replace(/\bexclamation (?:mark|point)\b/gi, "!");
+  s = s.replace(/\bfull stop\b/gi, ".");
+  s = s.replace(/\bcomma\b/gi, ",");
+
+  // Strip filler disfluencies (preserves meaningful verbs like "I like")
+  s = s.replace(/\b(?:u+m+|u+h+m*|e+r+m*|h+m+m+|a+h+h*)\b[,.]?/gi, " ");
+  s = s.replace(/,\s*(?:you know|i mean|kind of like|sort of like)\s*,/gi, " ");
+  s = s.replace(/(?:^|[\s,])(?:you know|i mean|kind of like|sort of like)(?=[,\s.!?]|$)/gi, " ");
+
+  // Collapse immediate repeated stutter words (run twice for triple stutters)
+  s = s.replace(/\b([a-zA-Z']{2,})(?:\s+\1)+\b/gi, "$1");
+  s = s.replace(/\b([a-zA-Z']{2,})(?:\s+\1)+\b/gi, "$1");
+  // Collapse single-letter "I I" stutter too
+  s = s.replace(/\b(i)(?:\s+i)+\b/gi, "I");
+
+  // Normalize whitespace & punctuation spacing
+  s = s.replace(/[ \t]{2,}/g, " ");
+  s = s.replace(/[ \t]+\n[ \t]*/g, "\n");
+  s = s.replace(/\n[ \t]+/g, "\n");
+  s = s.replace(/[ \t]+([,.?!;:])/g, "$1");
+  s = s.replace(/,,+/g, ",");
+  s = s.replace(/,\./g, ".");
+  s = s.replace(/\.\.(?!\.)/g, ".");
+  s = s.replace(/([,.?!;:])(?=[A-Za-z])/g, "$1 ");
+  s = s.replace(/^[,;:\s]+/, "");
+  s = s.trim();
+
+  if (!s) return "";
+
+  // Capitalize standalone pronoun I and contractions
+  s = s.replace(/\bi\b/g, "I");
+  s = s.replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
+
+  // Capitalize first letter of string and after sentence end / newline
+  s = s.replace(/(^|[.!?]\s+|\n)([a-z])/g, (_, pre, ch) => `${pre}${ch.toUpperCase()}`);
+
+  // Clean trailing comma before finalizing
+  if (isFinal) {
+    s = s.replace(/[,;:]\s*$/, "");
+    const words = s.split(/\s+/).filter(Boolean);
+    if (words.length >= 4 && /[A-Za-z0-9]$/.test(s)) {
+      s = `${s}.`;
+    }
+  }
+  return s;
+}
+
+export function isVoiceSupported() {
+  return Boolean(SpeechRec || nav?.mediaDevices?.getUserMedia);
+}
+
+function resampleTo16k(input, srcRate) {
+  if (!input || !input.length) return new Float32Array(0);
+  if (srcRate === TARGET_RATE) return input;
+  const ratio = srcRate / TARGET_RATE;
+  const outLen = Math.max(1, Math.round(input.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const a = input[idx] || 0;
+    const b = idx + 1 < input.length ? input[idx + 1] : a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+function mergeChunks(chunks) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
+function computeRms(chunk) {
+  let sum = 0;
+  for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+  return Math.sqrt(sum / Math.max(1, chunk.length));
+}
+
+async function loadLocalPipeline(onProgress) {
+  if (localPipelinePromise) return localPipelinePromise;
+  localPipelinePromise = (async () => {
+    const { pipeline } = await import(TRANSFORMERS_CDN);
+    const hasGpu = Boolean(nav?.gpu);
+    const makeOpts = (device) => ({
+      device,
+      dtype: "q8",
+      progress_callback: (info) => {
+        if (info?.status === "progress" && typeof info.progress === "number") {
+          onProgress?.(Math.round(info.progress));
+        }
+      },
+    });
+    if (hasGpu) {
+      try {
+        return await pipeline("automatic-speech-recognition", WHISPER_MODEL, makeOpts("webgpu"));
+      } catch {
+        // Fallback to WASM if WebGPU adapter fails
+      }
+    }
+    return await pipeline("automatic-speech-recognition", WHISPER_MODEL, makeOpts("wasm"));
+  })();
+  try {
+    return await localPipelinePromise;
+  } catch (err) {
+    localPipelinePromise = null;
+    throw err;
+  }
+}
+
+export function createVoiceController({ getPrefs, onTranscript, onState, onError }) {
+  let active = false;
+  let mode = "idle"; // idle | web-local | web-cloud | loading | whisper-local
+  let rec = null;
+  let restartTimer = null;
+  let restartTimes = [];
+  let committedParts = [];
+  let lastInterim = "";
+
+  // Tier 2 audio resources
+  let mediaStream = null;
+  let audioCtx = null;
+  let audioNode = null;
+  let sourceNode = null;
+  let workletUrl = null;
+  let loopTimer = null;
+  let busy = false;
+  let utteranceChunks = [];
+  let hasNewSpeech = false;
+  let lastSpeechAt = 0;
+  let utteranceStartedAt = 0;
+  let activeTranscriber = null;
+
+  function emitState(nextActive, statusText, engine) {
+    mode = nextActive ? engine : "idle";
+    onState?.({ active: nextActive, statusText: statusText || "", engine: mode });
+  }
+
+  function emitTranscript(interim, isFinal) {
+    onTranscript?.({
+      committed: committedParts.join(" ").trim(),
+      interim: String(interim || "").trim(),
+      isFinal: Boolean(isFinal),
+    });
+  }
+
+  function cleanupWebSpeech() {
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+    if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try { rec.abort(); } catch { /* ignore */ }
+      rec = null;
+    }
+  }
+
+  function cleanupLocalAudio() {
+    if (loopTimer) {
+      clearInterval(loopTimer);
+      loopTimer = null;
+    }
+    if (audioNode) {
+      try { audioNode.disconnect(); } catch { /* ignore */ }
+      if ("port" in audioNode) audioNode.port.onmessage = null;
+      audioNode.onaudioprocess = null;
+      audioNode = null;
+    }
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch { /* ignore */ }
+      sourceNode = null;
+    }
+    if (mediaStream) {
+      for (const tr of mediaStream.getTracks()) {
+        try { tr.stop(); } catch { /* ignore */ }
+      }
+      mediaStream = null;
+    }
+    if (audioCtx) {
+      try { audioCtx.close(); } catch { /* ignore */ }
+      audioCtx = null;
+    }
+    if (workletUrl) {
+      try { URL.revokeObjectURL(workletUrl); } catch { /* ignore */ }
+      workletUrl = null;
+    }
+  }
+
+  function stop() {
+    if (!active && !rec && !mediaStream) return;
+    active = false;
+    if (lastInterim) {
+      committedParts.push(lastInterim);
+      lastInterim = "";
+    }
+    cleanupWebSpeech();
+    if (mediaStream && utteranceChunks.length && hasNewSpeech && activeTranscriber) {
+      const chunksSnap = utteranceChunks;
+      const rateSnap = audioCtx?.sampleRate || 48000;
+      utteranceChunks = [];
+      hasNewSpeech = false;
+      cleanupLocalAudio();
+      activeTranscriber(resampleTo16k(mergeChunks(chunksSnap), rateSnap))
+        .then((out) => {
+          const text = String(out?.text || "").trim();
+          if (text) committedParts.push(text);
+        })
+        .catch(() => {})
+        .finally(() => {
+          emitTranscript("", true);
+          emitState(false, "", "idle");
+        });
+      emitState(false, "", "idle");
       return;
     }
-    if (active) { stop(); return; }
-    rec = new SpeechRec();
-    rec.lang = "en-US";
-    rec.interimResults = true;
-    rec.continuous = true;
-    rec.onresult = (ev) => {
+    cleanupLocalAudio();
+    emitTranscript("", true);
+    emitState(false, "", "idle");
+  }
+
+  async function startLocalAi(reasonNote = "") {
+    if (!nav?.mediaDevices?.getUserMedia) {
+      active = false;
+      emitState(false, "", "idle");
+      onError?.("Microphone isn't available in this browser — open the link in Chrome, Edge, or your phone.");
+      return;
+    }
+
+    // 1. Acquire mic FIRST so blocked webviews fail fast before downloading the model
+    emitState(true, reasonNote || "Requesting microphone…", "loading");
+    let stream;
+    try {
+      stream = await nav.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (err) {
+      active = false;
+      emitState(false, "", "idle");
+      const name = err?.name || "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        onError?.("Mic blocked in this preview window — allow microphone permission or open the live link in Chrome/Edge/phone!");
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        onError?.("No microphone detected — connect a mic or try on your phone.");
+      } else {
+        onError?.(`Could not access microphone (${name || "error"}). Try opening in Chrome/Edge.`);
+      }
+      return;
+    }
+
+    if (!active) {
+      for (const tr of stream.getTracks()) tr.stop();
+      return;
+    }
+
+    mediaStream = stream;
+    emitState(true, "Loading local AI voice (first time, cached)…", "loading");
+
+    let transcriber;
+    try {
+      transcriber = await loadLocalPipeline((pct) => {
+        if (active) {
+          emitState(true, `Loading local AI voice (first time, cached)… ${pct}%`, "loading");
+        }
+      });
+    } catch {
+      cleanupLocalAudio();
+      active = false;
+      emitState(false, "", "idle");
+      onError?.("Could not load on-device AI voice model. Open this link in regular Chrome/Edge/Safari for instant voice.");
+      return;
+    }
+
+    if (!active) {
+      cleanupLocalAudio();
+      return;
+    }
+
+    activeTranscriber = transcriber;
+    const AudioCtx = win?.AudioContext || win?.webkitAudioContext;
+    if (!AudioCtx) {
+      cleanupLocalAudio();
+      active = false;
+      emitState(false, "", "idle");
+      onError?.("Web Audio API unavailable in this browser.");
+      return;
+    }
+
+    try {
+      audioCtx = new AudioCtx();
+      sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+      utteranceChunks = [];
+      hasNewSpeech = false;
+      lastSpeechAt = 0;
+      utteranceStartedAt = 0;
+
+      const onPcm = (chunk) => {
+        if (!active || !chunk?.length) return;
+        const now = Date.now();
+        const rms = computeRms(chunk);
+        if (rms > RMS_THRESHOLD) {
+          if (!utteranceChunks.length) utteranceStartedAt = now;
+          lastSpeechAt = now;
+          hasNewSpeech = true;
+        }
+        if (utteranceChunks.length > 0) {
+          const maxSamples = (audioCtx?.sampleRate || 48000) * 25;
+          let len = 0;
+          for (const c of utteranceChunks) len += c.length;
+          if (len < maxSamples) utteranceChunks.push(chunk);
+        } else if (rms > RMS_THRESHOLD) {
+          utteranceChunks.push(chunk);
+        }
+      };
+
+      if (audioCtx.audioWorklet && typeof Blob !== "undefined") {
+        try {
+          const code = 'class PcmTap extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice());return true}}registerProcessor("pcm-tap",PcmTap);';
+          workletUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+          await audioCtx.audioWorklet.addModule(workletUrl);
+          audioNode = new AudioWorkletNode(audioCtx, "pcm-tap");
+          audioNode.port.onmessage = (ev) => onPcm(ev.data);
+          sourceNode.connect(audioNode);
+        } catch {
+          audioNode = audioCtx.createScriptProcessor(4096, 1, 1);
+          audioNode.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
+          sourceNode.connect(audioNode);
+          audioNode.connect(audioCtx.destination);
+        }
+      } else {
+        audioNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        audioNode.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        sourceNode.connect(audioNode);
+        audioNode.connect(audioCtx.destination);
+      }
+
+      emitState(true, "On-Device AI · Live Typing", "whisper-local");
+
+      loopTimer = setInterval(async () => {
+        if (!active || busy || !utteranceChunks.length || !hasNewSpeech) return;
+        const now = Date.now();
+        const silentFor = now - lastSpeechAt;
+        const durSec = (now - utteranceStartedAt) / 1000;
+        const shouldCommit = silentFor >= SILENCE_COMMIT_MS || durSec >= MAX_UTTERANCE_SEC;
+        busy = true;
+        try {
+          const snap = shouldCommit ? utteranceChunks : [...utteranceChunks];
+          if (shouldCommit) {
+            utteranceChunks = [];
+            hasNewSpeech = false;
+            utteranceStartedAt = 0;
+          }
+          const pcm = resampleTo16k(mergeChunks(snap), audioCtx?.sampleRate || 48000);
+          const out = await transcriber(pcm);
+          const text = String(out?.text || "").trim();
+          if (!active) return;
+          if (shouldCommit) {
+            if (text) committedParts.push(text);
+            lastInterim = "";
+            emitTranscript("", true);
+          } else {
+            lastInterim = text;
+            emitTranscript(text, false);
+          }
+        } catch {
+          // Ignore transient inference errors
+        } finally {
+          busy = false;
+        }
+      }, TRANSCRIBE_INTERVAL_MS);
+    } catch {
+      cleanupLocalAudio();
+      active = false;
+      emitState(false, "", "idle");
+      onError?.("Could not initialize on-device audio capture.");
+    }
+  }
+
+  async function startWebSpeech() {
+    let useLocalPack = false;
+    if (typeof SpeechRec?.available === "function") {
+      try {
+        const status = await SpeechRec.available({ langs: ["en-US"], processLocally: true });
+        if (status === "available") useLocalPack = true;
+      } catch {
+        useLocalPack = false;
+      }
+    }
+    if (!active) return;
+
+    let switchingToLocal = false;
+    const engineTag = useLocalPack ? "web-local" : "web-cloud";
+    const statusLabel = useLocalPack ? "Listening (On-Device) · Live Typing" : "Listening · Live Typing";
+
+    const r = new SpeechRec();
+    r.lang = "en-US";
+    r.interimResults = true;
+    r.continuous = true;
+    if (useLocalPack) {
+      try { r.processLocally = true; } catch { /* ignore */ }
+    }
+    rec = r;
+
+    r.onresult = (ev) => {
+      if (!active) return;
       let interim = "";
-      let finals = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
         const t = res[0]?.transcript || "";
-        if (res.isFinal) finals += t;
-        else interim += t;
+        if (res.isFinal) {
+          const clean = t.trim();
+          if (clean) committedParts.push(clean);
+        } else {
+          interim += t;
+        }
       }
-      if (finals) onFinal?.(finals.trim());
-      onInterim?.(interim.trim());
+      lastInterim = interim.trim();
+      emitTranscript(lastInterim, false);
     };
-    rec.onerror = (ev) => {
-      if (ev.error === "no-speech") return;
-      onError?.(ev.error === "not-allowed" ? "Microphone permission denied." : `Voice error: ${ev.error}`);
-      stop();
+
+    r.onerror = (ev) => {
+      const code = ev?.error || "";
+      if (code === "no-speech" || code === "aborted") return;
+      if (code === "network" || code === "service-not-allowed") {
+        // Electron / Antigravity / Brave without Google cloud STT key
+        webSpeechBlocked = true;
+        switchingToLocal = true;
+        cleanupWebSpeech();
+        if (active) {
+          startLocalAi("Browser voice blocked — switching to On-Device AI…");
+        }
+        return;
+      }
+      if (code === "not-allowed") {
+        active = false;
+        cleanupWebSpeech();
+        emitState(false, "", "idle");
+        onError?.("Microphone permission denied — click Allow or open this link in Chrome/Edge/phone.");
+        return;
+      }
+      if (code === "audio-capture") {
+        active = false;
+        cleanupWebSpeech();
+        emitState(false, "", "idle");
+        onError?.("No microphone available — check your mic settings.");
+        return;
+      }
+      if (code === "language-not-supported") {
+        switchingToLocal = true;
+        cleanupWebSpeech();
+        if (active) startLocalAi("Language pack missing — switching to On-Device AI…");
+      }
     };
-    rec.onend = () => {
-      active = false;
-      rec = null;
-      onInterim?.("");
-      onState?.(false);
+
+    r.onend = () => {
+      if (switchingToLocal) return;
+      if (lastInterim) {
+        committedParts.push(lastInterim);
+        lastInterim = "";
+        emitTranscript("", false);
+      }
+      if (!active) {
+        emitTranscript("", true);
+        emitState(false, "", "idle");
+        return;
+      }
+      // Browser auto-ended after a pause — silently restart with rate guard
+      const now = Date.now();
+      restartTimes = restartTimes.filter((t) => now - t < 60000);
+      if (restartTimes.length >= 12) {
+        active = false;
+        cleanupWebSpeech();
+        emitTranscript("", true);
+        emitState(false, "", "idle");
+        return;
+      }
+      restartTimes.push(now);
+      restartTimer = setTimeout(() => {
+        if (!active || switchingToLocal) return;
+        try {
+          r.start();
+        } catch {
+          active = false;
+          cleanupWebSpeech();
+          emitTranscript("", true);
+          emitState(false, "", "idle");
+        }
+      }, 150);
     };
+
     try {
-      active = true;
-      onState?.(true);
-      rec.start();
+      emitState(true, statusLabel, engineTag);
+      r.start();
     } catch {
-      stop();
-      onError?.("Could not start microphone.");
+      webSpeechBlocked = true;
+      cleanupWebSpeech();
+      if (active) startLocalAi("Switching to On-Device AI…");
     }
   }
 
-  return { start, stop, toggle: start, isActive: () => active };
+  function start() {
+    if (active) {
+      stop();
+      return;
+    }
+    if (!isVoiceSupported()) {
+      onError?.("Voice dictation isn't supported in this browser — try Chrome, Edge, or Safari.");
+      return;
+    }
+    active = true;
+    committedParts = [];
+    lastInterim = "";
+    restartTimes = [];
+
+    const prefs = getPrefs?.() || {};
+    const preferLocal = prefs.engine === "local";
+    if (preferLocal || !SpeechRec || webSpeechBlocked) {
+      startLocalAi();
+    } else {
+      startWebSpeech();
+    }
+  }
+
+  return {
+    start,
+    stop,
+    toggle: start,
+    isActive: () => active,
+    getEngine: () => mode,
+  };
 }

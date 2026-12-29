@@ -2,7 +2,7 @@
 import { el } from "../dom_safe.js";
 import { getSkin, isOnCamera, isSplitScene } from "../store.js";
 
-export function renderHeaderBar({ state, onOpenSeatModal, onOpenDemoAction, onSetPolarity, onSetSkin }) {
+export function renderHeaderBar({ state, onOpenSeatModal, onOpenDemoAction, onSetPolarity, onSetSkin, onToggleRail, onSetVoiceEngine }) {
   const camp = state.publicState?.campaign || {};
   const skin = getSkin();
   const pcs = Object.entries(state.publicState?.pcs || {});
@@ -54,12 +54,20 @@ export function renderHeaderBar({ state, onOpenSeatModal, onOpenDemoAction, onSe
     return b;
   });
 
+  const voiceBtns = [["auto", "Auto (Fast)"], ["local", "On-Device AI"]].map(([id, label]) => {
+    const b = el("button", { type: "button", class: "chip", "aria-pressed": String((state.voiceEnginePref || "auto") === id) }, label);
+    b.addEventListener("click", () => onSetVoiceEngine?.(id));
+    return b;
+  });
+
   const settingsKids = [
     el("h3", { class: "card-title" }, "Display & Theme"),
     el("p", { class: "card-meta" }, "Polarity"),
     el("div", { class: "chip-group" }, ...polBtns),
     el("p", { class: "card-meta", style: "margin-block-start: 0.35rem" }, "Preview Skin (Local)"),
     skinSelect,
+    el("p", { class: "card-meta", style: "margin-block-start: 0.35rem" }, "Voice Engine"),
+    el("div", { class: "chip-group" }, ...voiceBtns),
   ];
 
   if (state.demoMode) {
@@ -82,6 +90,19 @@ export function renderHeaderBar({ state, onOpenSeatModal, onOpenDemoAction, onSe
   }
 
   const settingsPop = el("div", { id: "pop-settings", popover: "auto", class: "app-popover" }, el("div", { style: "display: grid; gap: 0.5rem" }, ...settingsKids));
+
+  const railBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "icon-btn rail-toggle-btn",
+      "aria-expanded": String(Boolean(state.railOpen)),
+      "aria-label": state.railOpen ? "Collapse character sheet panel" : "Show character sheet panel",
+      title: "Toggle side sheet panel",
+    },
+    state.railOpen ? "Sheet ▸" : "◂ Sheet"
+  );
+  railBtn.addEventListener("click", () => onToggleRail?.());
 
   const seatBtn = el(
     "button",
@@ -108,6 +129,7 @@ export function renderHeaderBar({ state, onOpenSeatModal, onOpenDemoAction, onSe
       split ? el("span", { class: `pill ${onCam ? "pill-accent" : "pill-warn"}` }, onCam ? "● ON CAMERA" : "◷ STANDBY") : null
     ),
     el("div", { class: "topbar-actions" },
+      railBtn,
       seatBtn,
       el("button", { type: "button", class: "icon-btn", popovertarget: "pop-rules", "aria-label": "2d6 Rules & Recovery" }, "?"),
       el("button", { type: "button", class: "icon-btn", popovertarget: "pop-settings", "aria-label": "Theme & Settings" }, "⚙"),
