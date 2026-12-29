@@ -6,15 +6,24 @@ const nav = typeof navigator !== "undefined" ? navigator : null;
 const SpeechRec = win ? (win.SpeechRecognition || win.webkitSpeechRecognition || null) : null;
 
 const TRANSFORMERS_CDN = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3";
-const WHISPER_MODEL = "Xenova/whisper-tiny.en";
+const WHISPER_MODEL = "onnx-community/whisper-tiny.en";
 const TARGET_RATE = 16000;
-const RMS_THRESHOLD = 0.012;
+const RMS_THRESHOLD = 0.0025;
 const SILENCE_COMMIT_MS = 1500;
 const MAX_UTTERANCE_SEC = 18;
 const TRANSCRIBE_INTERVAL_MS = 1500;
 
 let localPipelinePromise = null;
 let webSpeechBlocked = false;
+let localPackAvailable = false;
+
+// Pre-probe Chrome 139+ on-device speech pack outside click handlers so r.start() stays synchronous!
+if (SpeechRec && typeof SpeechRec.available === "function") {
+  Promise.resolve()
+    .then(() => SpeechRec.available({ langs: ["en-US"], processLocally: true }))
+    .then((status) => { if (status === "available") localPackAvailable = true; })
+    .catch(() => {});
+}
 
 export function cleanDictation(raw, { isFinal = false, filterEnabled = true } = {}) {
   if (!raw) return "";
@@ -121,11 +130,12 @@ function computeRms(chunk) {
 async function loadLocalPipeline(onProgress) {
   if (localPipelinePromise) return localPipelinePromise;
   localPipelinePromise = (async () => {
-    const { pipeline } = await import(TRANSFORMERS_CDN);
+    const { env, pipeline } = await import(TRANSFORMERS_CDN);
+    if (env) env.allowLocalModels = false;
     const hasGpu = Boolean(nav?.gpu);
-    const makeOpts = (device) => ({
+    const makeOpts = (device, dtype) => ({
       device,
-      dtype: "q8",
+      dtype,
       progress_callback: (info) => {
         if (info?.status === "progress" && typeof info.progress === "number") {
           onProgress?.(Math.round(info.progress));
@@ -134,12 +144,20 @@ async function loadLocalPipeline(onProgress) {
     });
     if (hasGpu) {
       try {
-        return await pipeline("automatic-speech-recognition", WHISPER_MODEL, makeOpts("webgpu"));
-      } catch {
-        // Fallback to WASM if WebGPU adapter fails
+        return await pipeline(
+          "automatic-speech-recognition",
+          WHISPER_MODEL,
+          makeOpts("webgpu", { encoder_model: "fp32", decoder_model_merged: "q4" })
+        );
+      } catch (gpuErr) {
+        console.warn("[voice] WebGPU init failed, falling back to WASM:", gpuErr);
       }
     }
-    return await pipeline("automatic-speech-recognition", WHISPER_MODEL, makeOpts("wasm"));
+    return await pipeline(
+      "automatic-speech-recognition",
+      WHISPER_MODEL,
+      makeOpts("wasm", { encoder_model: "q8", decoder_model_merged: "q8" })
+    );
   })();
   try {
     return await localPipelinePromise;
@@ -149,7 +167,7 @@ async function loadLocalPipeline(onProgress) {
   }
 }
 
-export function createVoiceController({ getPrefs, onTranscript, onState, onError }) {
+export function createVoiceController({ getPrefs, onTranscript, onState, onLevel, onError }) {
   let active = false;
   let mode = "idle"; // idle | web-local | web-cloud | loading | whisper-local
   let rec = null;
@@ -163,6 +181,7 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
   let audioCtx = null;
   let audioNode = null;
   let sourceNode = null;
+  let silentGain = null;
   let workletUrl = null;
   let loopTimer = null;
   let busy = false;
@@ -171,6 +190,24 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
   let lastSpeechAt = 0;
   let utteranceStartedAt = 0;
   let activeTranscriber = null;
+  let lastLevelAt = 0;
+  let reportedInferErr = false;
+
+  function emitLevel(lvl) {
+    onLevel?.(Math.max(0, Math.min(1, Number(lvl) || 0)));
+  }
+
+  function prewarmAudioCtx() {
+    const AudioCtx = win?.AudioContext || win?.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtx || audioCtx.state === "closed") {
+      try { audioCtx = new AudioCtx(); } catch { audioCtx = null; }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
 
   function emitState(nextActive, statusText, engine) {
     mode = nextActive ? engine : "idle";
@@ -214,6 +251,10 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
       try { sourceNode.disconnect(); } catch { /* ignore */ }
       sourceNode = null;
     }
+    if (silentGain) {
+      try { silentGain.disconnect(); } catch { /* ignore */ }
+      silentGain = null;
+    }
     if (mediaStream) {
       for (const tr of mediaStream.getTracks()) {
         try { tr.stop(); } catch { /* ignore */ }
@@ -228,6 +269,7 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
       try { URL.revokeObjectURL(workletUrl); } catch { /* ignore */ }
       workletUrl = null;
     }
+    emitLevel(0);
   }
 
   function stop() {
@@ -311,11 +353,13 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
           emitState(true, `Loading local AI voice (first time, cached)… ${pct}%`, "loading");
         }
       });
-    } catch {
+    } catch (loadErr) {
+      console.warn("[voice] Local model load failed:", loadErr);
       cleanupLocalAudio();
       active = false;
       emitState(false, "", "idle");
-      onError?.("Could not load on-device AI voice model. Open this link in regular Chrome/Edge/Safari for instant voice.");
+      const reason = String(loadErr?.message || loadErr || "model error").slice(0, 120);
+      onError?.(`On-device AI voice failed to load: ${reason}. Try regular Chrome/Edge/Safari.`);
       return;
     }
 
@@ -325,8 +369,9 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
     }
 
     activeTranscriber = transcriber;
-    const AudioCtx = win?.AudioContext || win?.webkitAudioContext;
-    if (!AudioCtx) {
+    reportedInferErr = false;
+    if (!audioCtx || audioCtx.state === "closed") prewarmAudioCtx();
+    if (!audioCtx) {
       cleanupLocalAudio();
       active = false;
       emitState(false, "", "idle");
@@ -335,8 +380,13 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
     }
 
     try {
-      audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume().catch(() => {});
+      }
       sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+      // Route through a muted GainNode so Chromium keeps pulling frames without speaker echo
+      silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
       utteranceChunks = [];
       hasNewSpeech = false;
       lastSpeechAt = 0;
@@ -346,6 +396,10 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
         if (!active || !chunk?.length) return;
         const now = Date.now();
         const rms = computeRms(chunk);
+        if (now - lastLevelAt >= 120) {
+          lastLevelAt = now;
+          emitLevel(Math.min(1, rms * 18));
+        }
         if (rms > RMS_THRESHOLD) {
           if (!utteranceChunks.length) utteranceStartedAt = now;
           lastSpeechAt = now;
@@ -368,19 +422,17 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
           await audioCtx.audioWorklet.addModule(workletUrl);
           audioNode = new AudioWorkletNode(audioCtx, "pcm-tap");
           audioNode.port.onmessage = (ev) => onPcm(ev.data);
-          sourceNode.connect(audioNode);
         } catch {
           audioNode = audioCtx.createScriptProcessor(4096, 1, 1);
           audioNode.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
-          sourceNode.connect(audioNode);
-          audioNode.connect(audioCtx.destination);
         }
       } else {
         audioNode = audioCtx.createScriptProcessor(4096, 1, 1);
         audioNode.onaudioprocess = (ev) => onPcm(new Float32Array(ev.inputBuffer.getChannelData(0)));
-        sourceNode.connect(audioNode);
-        audioNode.connect(audioCtx.destination);
       }
+      sourceNode.connect(audioNode);
+      audioNode.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
 
       emitState(true, "On-Device AI · Live Typing", "whisper-local");
 
@@ -410,13 +462,18 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
             lastInterim = text;
             emitTranscript(text, false);
           }
-        } catch {
-          // Ignore transient inference errors
+        } catch (inferErr) {
+          console.warn("[voice] Inference error:", inferErr);
+          if (!reportedInferErr) {
+            reportedInferErr = true;
+            onError?.(`Voice AI error: ${String(inferErr?.message || "inference failed").slice(0, 100)}`);
+          }
         } finally {
           busy = false;
         }
       }, TRANSCRIBE_INTERVAL_MS);
-    } catch {
+    } catch (capErr) {
+      console.warn("[voice] Audio capture init error:", capErr);
       cleanupLocalAudio();
       active = false;
       emitState(false, "", "idle");
@@ -424,19 +481,9 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
     }
   }
 
-  async function startWebSpeech() {
-    let useLocalPack = false;
-    if (typeof SpeechRec?.available === "function") {
-      try {
-        const status = await SpeechRec.available({ langs: ["en-US"], processLocally: true });
-        if (status === "available") useLocalPack = true;
-      } catch {
-        useLocalPack = false;
-      }
-    }
-    if (!active) return;
-
+  function startWebSpeech() {
     let switchingToLocal = false;
+    const useLocalPack = localPackAvailable;
     const engineTag = useLocalPack ? "web-local" : "web-cloud";
     const statusLabel = useLocalPack ? "Listening (On-Device) · Live Typing" : "Listening · Live Typing";
 
@@ -449,8 +496,13 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
     }
     rec = r;
 
+    r.onsoundstart = () => { if (active) emitLevel(0.45); };
+    r.onspeechstart = () => { if (active) emitLevel(0.75); };
+    r.onspeechend = () => { if (active) emitLevel(0.12); };
+
     r.onresult = (ev) => {
       if (!active) return;
+      emitLevel(0.65);
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
@@ -562,6 +614,8 @@ export function createVoiceController({ getPrefs, onTranscript, onState, onError
 
     const prefs = getPrefs?.() || {};
     const preferLocal = prefs.engine === "local";
+    // Always unlock AudioContext synchronously inside user click gesture so Tier 2 never hangs suspended!
+    prewarmAudioCtx();
     if (preferLocal || !SpeechRec || webSpeechBlocked) {
       startLocalAi();
     } else {

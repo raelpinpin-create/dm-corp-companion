@@ -198,6 +198,8 @@ dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop{background:oklch
 .voice-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.28rem .5rem;border-radius:calc(var(--radius)*.7);background:var(--accent-soft);border:1px solid color-mix(in oklch,var(--accent) 35%,transparent)}
 .voice-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.72rem;font-weight:600;color:var(--ink-0);min-inline-size:0}
 .voice-dot{inline-size:7px;block-size:7px;border-radius:50%;background:var(--st-harm);flex-shrink:0}
+.voice-meter{inline-size:38px;block-size:5px;border-radius:999px;background:var(--line-strong);overflow:hidden;flex-shrink:0}
+.voice-meter-fill{display:block;inline-size:100%;block-size:100%;background:var(--accent);transform-origin:left center;transform:scaleX(.08);transition:transform .1s linear}
 .voice-status-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .voice-filter-btn{min-block-size:26px;padding:.1rem .5rem;font-size:.66rem;flex-shrink:0}
 @keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.35}}

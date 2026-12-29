@@ -46,6 +46,8 @@ export function createStoryStageController({ onSend, onOpenDice, getVoicePrefs, 
   const telSlot = el("div", { class: "feed-tel-slot" });
   const jumpBtn = el("button", { type: "button", class: "btn jump-btn", hidden: true }, "↓ New Story Beat");
   const voiceStatusTxt = el("span", { class: "voice-status-txt" }, "Listening · Live Typing");
+  const meterFill = el("span", { class: "voice-meter-fill" });
+  const voiceMeter = el("span", { class: "voice-meter", "aria-hidden": "true" }, meterFill);
   const filterBtn = el("button", {
     type: "button",
     class: "chip voice-filter-btn",
@@ -55,6 +57,7 @@ export function createStoryStageController({ onSend, onOpenDice, getVoicePrefs, 
   const voiceBar = el("div", { class: "voice-bar", role: "status", "aria-live": "polite", hidden: true },
     el("div", { class: "voice-pill" },
       el("span", { class: "voice-dot", "aria-hidden": "true" }),
+      voiceMeter,
       voiceStatusTxt
     ),
     filterBtn
@@ -123,6 +126,9 @@ export function createStoryStageController({ onSend, onOpenDice, getVoicePrefs, 
   const voice = createVoiceController({
     getPrefs: () => getVoicePrefs?.() || { engine: "auto", filter: true },
     onTranscript: (payload) => applyVoiceToTextarea(payload),
+    onLevel: (lvl) => {
+      meterFill.style.transform = `scaleX(${Math.max(0.08, Math.min(1, lvl)).toFixed(2)})`;
+    },
     onState: ({ active, statusText }) => {
       micBtn.setAttribute("aria-pressed", String(active));
       micBtn.textContent = active ? "⏹" : "🎙️";
@@ -130,7 +136,10 @@ export function createStoryStageController({ onSend, onOpenDice, getVoicePrefs, 
       textarea.classList.toggle("is-dictating", active);
       voiceBar.hidden = !active;
       if (statusText) voiceStatusTxt.textContent = statusText;
-      if (!active) voiceStatusTxt.textContent = "";
+      if (!active) {
+        voiceStatusTxt.textContent = "";
+        meterFill.style.transform = "scaleX(0.08)";
+      }
     },
     onError: (msg) => showToast(msg, 4200),
   });
