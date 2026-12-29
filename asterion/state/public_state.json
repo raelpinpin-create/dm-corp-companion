@@ -2,7 +2,6 @@
   "campaign": {
     "name": "Asterion Academy",
     "genre": "Anime Magic University & Slow-Burn Romance (Mushoku Tensei x Quintessential Quintuplets)",
-    "radar_filename": "LIVING_CAMPUS_RADAR.md",
     "dice_mode": "2d6",
     "skin": {
       "id": "anime_academy",
@@ -172,528 +171,9 @@
       ]
     }
   },
-  "npcs": {
-    "mira": {
-      "name": "Mira Kazehana",
-      "profile": {
-        "cohort": "Year 1",
-        "standing": "Class S",
-        "base": "Cobalt Wing Rm 215"
-      },
-      "location": "Affinity Theory Classroom",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Red-haired Wind-fencing prodigy of House Kazehana (publicly credited with Airship Anomaly kill). Chose Cobalt Wing over Sovereign Wing; leading the crew tactically.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "regalus_name": {
-          "level": "knows",
-          "day": 6,
-          "note": "Rael confided in her on the rooftop."
-        },
-        "old_campus_blueprint": {
-          "level": "knows",
-          "day": 6,
-          "note": "Joined crew on condition she leads combat."
-        },
-        "voss_audit": {
-          "level": "knows",
-          "day": 6,
-          "note": "Aware Voss is auditing Rael/Joaqs."
-        },
-        "joaqs_seal": {
-          "level": "suspects",
-          "day": 6,
-          "note": "Knows Joaqs has missing memories."
-        }
-      }
-    },
-    "selene": {
-      "name": "Selene Vantal",
-      "profile": {
-        "cohort": "Year 1",
-        "standing": "Class A",
-        "base": "Ensemble Wing"
-      },
-      "location": "Affinity Theory Classroom",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Ash-haired Resonance (Sound) idol, Ensemble President & Class Rep candidate. Secretly loves bass guitar; stayed overnight in Rm 215 Monday only due to patrols.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "old_campus_blueprint": {
-          "level": "knows",
-          "day": 6,
-          "note": "Insisted on joining crew to keep Joaqs safe."
-        },
-        "joaqs_seal": {
-          "level": "knows",
-          "day": 5,
-          "note": "Joaqs opened up during Sunday coffee date."
-        },
-        "regalus_name": {
-          "level": "suspects",
-          "day": 6,
-          "note": "Heard basics during Room 214 debrief."
-        }
-      }
-    },
-    "yune": {
-      "name": "Yune Albescu",
-      "profile": {
-        "cohort": "Year 1",
-        "standing": "Class B (Academic)",
-        "base": "Library Wing"
-      },
-      "location": "Library Wing",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Bookworm archivist who catalogs Rare Affinity shelves. Terrified of Voss; helped locate Echo-type citations and the hidden-shaft blueprint on Day 5.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "old_campus_blueprint": {
-          "level": "knows",
-          "day": 5,
-          "note": "Uncovered and reshelved it during detention."
-        },
-        "regalus_name": {
-          "level": "knows",
-          "day": 5,
-          "note": "Saw redacted Cinder Wars file briefly."
-        },
-        "echo_type_lore": {
-          "level": "knows",
-          "day": 3,
-          "note": "Pulled pre-collapse citations."
-        }
-      }
-    },
-    "hana": {
-      "name": "Hana Orrik",
-      "profile": {
-        "cohort": "Year 1",
-        "standing": "Class B",
-        "base": "Cobalt Wing"
-      },
-      "location": "Cobalt Wing",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Genki dark-blue-haired transfer student with unsettlingly sharp reads on people. Blinked briefly at the name 'Regalus' on Day 3 before laughing it off.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "regalus_name": {
-          "level": "acted_on",
-          "day": 3,
-          "note": "Privately flagged reaction after Day 3 breakfast."
-        },
-        "old_campus_blueprint": {
-          "level": "unaware",
-          "day": 6,
-          "note": "No confirmed knowledge yet."
-        },
-        "airship_sandbag": {
-          "level": "suspects",
-          "day": 2,
-          "note": "Noticed Joaqs's unnatural read speed in sparring."
-        }
-      }
-    },
-    "renn": {
-      "name": "Renn",
-      "profile": {
-        "cohort": "Year 1",
-        "standing": "Class A",
-        "base": "East Annex"
-      },
-      "location": "Affinity Theory Classroom",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Unreadable predictive fighter (Affinity concealed). Beat Joaqs in no-Affinity sparring and joined the crew to learn Prof. Thane's resonance-shielding training.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "old_campus_blueprint": {
-          "level": "knows",
-          "day": 6,
-          "note": "Joaqs honored sparring favor and looped him in."
-        },
-        "regalus_name": {
-          "level": "suspects",
-          "day": 6,
-          "note": "Heard basics during Room 214 sleepover."
-        }
-      }
-    },
-    "voss": {
-      "name": "Prof. Calden Voss",
-      "profile": {
-        "cohort": "Faculty",
-        "standing": "Head Discipline Officer",
-        "base": "Discipline Office"
-      },
-      "location": "Discipline Office",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Scarred ex-combat veteran auditing Rael and Joaqs since Day 1. Knows Rael's father is Regalus; suspicious of missing library records after Day 5 detention.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "regalus_name": {
-          "level": "knows",
-          "day": 3,
-          "note": "Openly confirmed knowing Regalus; watching quietly."
-        },
-        "airship_lie": {
-          "level": "suspects",
-          "day": 1,
-          "note": "Caught inconsistencies in Day 1 kill report."
-        },
-        "restricted_detention_breach": {
-          "level": "suspects",
-          "day": 5,
-          "note": "Noticed displaced archive shelves on Day 5 night."
-        }
-      }
-    },
-    "solgard": {
-      "name": "Instructor Bram Solgard",
-      "profile": {
-        "cohort": "Faculty",
-        "standing": "Combat Fundamentals",
-        "base": "Lower Training Grounds"
-      },
-      "location": "Lower Training Grounds",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Blunt, no-Affinity combat vet. Saw Discord only twice in 11 years. Still waiting on Rael's overdue footwork and defensive-structure homework.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "regalus_name": {
-          "level": "knows",
-          "day": 2,
-          "note": "Controlled shock when Rael named his father."
-        },
-        "rael_footwork_flaw": {
-          "level": "acted_on",
-          "day": 5,
-          "note": "Assigned fundamentals drills."
-        }
-      }
-    },
-    "thane": {
-      "name": "Prof. Aldric Thane",
-      "profile": {
-        "cohort": "Faculty",
-        "standing": "Affinity Theory",
-        "base": "Affinity Theory Classroom"
-      },
-      "location": "Affinity Theory Classroom",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Sharp-eyed Rare-tier expert who confirmed Discord & Insight rarities. Gave the Restricted Library Archives Iron Key on Day 5 with a strict no-Old-Campus rule until trained.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "regalus_name": {
-          "level": "knows",
-          "day": 2,
-          "note": "Warned Rael the name carries heavy weight."
-        },
-        "joaqs_seal": {
-          "level": "knows",
-          "day": 4,
-          "note": "Diagnosed deliberate high-tier cognitive seal."
-        },
-        "old_campus_deal": {
-          "level": "acted_on",
-          "day": 5,
-          "note": "Set strict shielding prerequisite before any descent."
-        }
-      }
-    },
-    "garrick": {
-      "name": "Prof. Garrick",
-      "profile": {
-        "cohort": "Faculty",
-        "standing": "Combat History",
-        "base": "Combat History Classroom"
-      },
-      "location": "Combat History Classroom",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Veteran missing two fingers who teaches gritty Cinder Wars tactics (Siege of the Ashen Gate). Impressed by Joaqs's tactical answer on Day 3.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "joaqs_tactics": {
-          "level": "knows",
-          "day": 3,
-          "note": "Noted sharp historical/tactical intuition."
-        }
-      }
-    },
-    "tobin": {
-      "name": "Tobin",
-      "profile": {
-        "cohort": "Year 3",
-        "standing": "Class B",
-        "base": "Rooftop Observatory"
-      },
-      "location": "Rooftop Observatory",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Earnest Astrology & Fate Club president desperately trying to keep membership alive. Hosts Tuesday 9:00 PM stargazing meetings; obvious crush on Mira.",
-      "inventory": [],
-      "knowledge_ledger": {
-        "old_campus_blueprint": {
-          "level": "unaware",
-          "day": 7,
-          "note": "Pure campus club lead; knows nothing of subterranean shafts."
-        }
-      }
-    },
-    "cassen": {
-      "name": "Cassen",
-      "profile": {
-        "cohort": "Year 1",
-        "standing": "Class B",
-        "base": "Lower Training Grounds"
-      },
-      "location": "Lower Training Grounds",
-      "status": "active",
-      "last_updated_day": 7,
-      "public_summary": "Proud noble-track swordsman nursing a bruised ego after messy 'Class-C' sparring losses (especially Joaqs's Day 3 low-blow and Day 4 dirt trick).",
-      "inventory": [],
-      "knowledge_ledger": {
-        "airship_lie": {
-          "level": "unaware",
-          "day": 6,
-          "note": "Thinks Rael/Joaqs just fight dirty."
-        }
-      }
-    }
-  },
-  "bonds": {
-    "rael:joaqs": {
-      "actor_a": "rael",
-      "actor_b": "joaqs",
-      "stage": 2,
-      "state": "In Sync",
-      "obstacle_resolved": true,
-      "public_obstacle": "Bro-Sync Active (Airship Veterans — +2 Setup & chill alley-oops)",
-      "last_beat": "Room 214 brothers-in-arms since the Day 1 Airship combo.",
-      "last_updated_day": 6
-    },
-    "rael:mira": {
-      "actor_a": "rael",
-      "actor_b": "mira",
-      "stage": 2,
-      "state": "In Sync",
-      "obstacle_resolved": false,
-      "public_obstacle": "Guarded noble family expectations (Day 3 wax-sealed letter)",
-      "last_beat": "Day 6 rooftop trust: Rael shared Regalus/Voss secrets; Mira joined the crew as tactical lead.",
-      "last_updated_day": 6
-    },
-    "joaqs:selene": {
-      "actor_a": "joaqs",
-      "actor_b": "selene",
-      "stage": 2,
-      "state": "In Sync",
-      "obstacle_resolved": false,
-      "public_obstacle": "Public Idol & Class-Rep scrutiny (performed perfection)",
-      "last_beat": "Day 5 coffee date & Day 6 Ensemble Hall: dropped mask warmly and insisted on joining crew to keep Joaqs safe.",
-      "last_updated_day": 6
-    },
-    "joaqs:yune": {
-      "actor_a": "joaqs",
-      "actor_b": "yune",
-      "stage": 1,
-      "state": "Neutral",
-      "obstacle_resolved": false,
-      "public_obstacle": "Social anxiety & fear of Voss over restricted archives",
-      "last_beat": "Day 5 archive detention infiltration together.",
-      "last_updated_day": 5
-    },
-    "rael:yune": {
-      "actor_a": "rael",
-      "actor_b": "yune",
-      "stage": 1,
-      "state": "Neutral",
-      "obstacle_resolved": false,
-      "public_obstacle": "Social anxiety & fear of Voss over restricted archives",
-      "last_beat": "Day 5 archive detention infiltration together.",
-      "last_updated_day": 5
-    },
-    "joaqs:hana": {
-      "actor_a": "joaqs",
-      "actor_b": "hana",
-      "stage": 0,
-      "state": "Neutral",
-      "obstacle_resolved": false,
-      "public_obstacle": "Unexplained sharp reads on people",
-      "last_beat": "Day 2 sparring match (pinned by Joaqs).",
-      "last_updated_day": 3
-    },
-    "joaqs:renn": {
-      "actor_a": "joaqs",
-      "actor_b": "renn",
-      "stage": 1,
-      "state": "In Sync",
-      "obstacle_resolved": false,
-      "public_obstacle": "Purely transactional curiosity about Thane's training",
-      "last_beat": "Day 6 sparring favor honored; joined Room 214 crew & sleepover.",
-      "last_updated_day": 6
-    }
-  },
-  "clocks": [
-    {
-      "id": "clk_voss_audit",
-      "title": "Voss's Quiet Background Audit",
-      "current": 2,
-      "max": 6,
-      "visibility": "public",
-      "category": "threat",
-      "status": "active",
-      "owner_pc": null
-    },
-    {
-      "id": "clk_joaqs_seal",
-      "title": "Joaqs's Memory Seal Drift",
-      "current": 1,
-      "max": 4,
-      "visibility": "public",
-      "category": "threat",
-      "status": "active",
-      "owner_pc": "joaqs"
-    }
-  ],
-  "calendar_commitments": [
-    {
-      "id": "cal_solgard_homework",
-      "title": "Solgard's Footwork & Structure Review",
-      "next_due_day": 7,
-      "due_slot": "Afternoon",
-      "time_label": "Combat Fundamentals",
-      "location": "Lower Training Grounds",
-      "recurrence_days": null,
-      "status": "upcoming",
-      "public_notes": "Rael's overdue footwork check; Cassen likely itching for a rematch.",
-      "history": []
-    },
-    {
-      "id": "cal_astrology_club",
-      "title": "Astrology & Fate Club Meeting",
-      "next_due_day": 7,
-      "due_slot": "Evening",
-      "time_label": "Tuesday 21:00",
-      "location": "Rooftop Observatory",
-      "recurrence_days": 7,
-      "status": "upcoming",
-      "public_notes": "Joined Day 2 with Tobin (3rd year) to save club membership. Tonight!",
-      "history": []
-    },
-    {
-      "id": "cal_ensemble_audition",
-      "title": "Joaqs's Ensemble Audition",
-      "next_due_day": 8,
-      "due_slot": "Afternoon",
-      "time_label": "Ensemble Hall Auditions",
-      "location": "Ensemble Hall",
-      "recurrence_days": null,
-      "status": "upcoming",
-      "public_notes": "Auditioning formally for Selene's club in front of Ensemble members.",
-      "history": []
-    },
-    {
-      "id": "cal_midterm_festival",
-      "title": "Midterm Practical Trials & Campus Festival",
-      "next_due_day": 14,
-      "due_slot": "Morning",
-      "time_label": "Week 2 Evaluation",
-      "location": "Grand Hall & Courtyard",
-      "recurrence_days": null,
-      "status": "upcoming",
-      "public_notes": "Re-evaluates Class S–F placements and unlocks advanced lab tracks.",
-      "history": []
-    }
-  ],
-  "quests": [
-    {
-      "id": "q_airship_combo",
-      "title": "Why Did the Day 1 Airship Combo Work?",
-      "summary": "Rael's unrepeatable ranged Discord shot and Joaqs's abnormal construct conversion synced effortlessly once under lethal stress. Neither can explain why yet.",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 5
-    },
-    {
-      "id": "q_regalus_vanguard",
-      "title": "Who Was Regalus & What Happened to the Vanguard?",
-      "summary": "Redacted archive file labels Rael's father 'Unrestricted Discord asset' commanding the Cinder Wars Vanguard unit. Why does every senior professor react quietly to his name?",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 5
-    },
-    {
-      "id": "q_joaqs_seal",
-      "title": "Who Sealed Joaqs's Childhood Memories?",
-      "summary": "Prof. Thane confirmed Joaqs's blurry past is a deliberate high-tier cognitive lock. A brief breach flashed the Old Campus and a voice: 'Don't let them find the ledger.'",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 5
-    },
-    {
-      "id": "q_old_campus_vault",
-      "title": "What Lies in the Old Campus 'Vault of Echoes'?",
-      "summary": "Blueprint copied on Day 5 shows a hidden elevator shaft beneath the Lower Training Grounds leading to a sealed vault. UNVISITED — Prof. Thane forbids entry without shielding training.",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 6
-    },
-    {
-      "id": "q_mira_letter",
-      "title": "What Is Mira Hiding Behind Her Family Letter?",
-      "summary": "Mira snapped when Rael pried about the wax-sealed letter on Day 3 and refuses Sovereign Wing dorms.",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 3
-    },
-    {
-      "id": "q_hana_flash",
-      "title": "Why Did Hana Blink at the Name 'Regalus'?",
-      "summary": "She caught herself instantly on Day 3 morning and keeps reading the party with unnerving precision.",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 3
-    },
-    {
-      "id": "q_voss_watch",
-      "title": "What Is Prof. Voss Really Watching For?",
-      "summary": "He already caught inconsistencies in the airship report and noticed disrupted shelves during Day 5 detention.",
-      "status": "active",
-      "visibility": "public",
-      "last_updated_day": 5
-    }
-  ],
   "items": {
-    "item_rael_uniform": {
-      "name": "Asterion Student Uniform (Rael)",
-      "visibility": "public",
-      "notes": "Cobalt Wing integration lapel pin, Class-C evaluation badge."
-    },
     "item_rael_id": {
       "name": "Student ID — Rael Varnhelm",
-      "visibility": "public",
-      "notes": "Year 1 • Class C • Cobalt Wing Room 214."
-    },
-    "item_rael_keyboard": {
-      "name": "Portable Keyboard",
-      "visibility": "public",
-      "notes": "Rael's compact practice synth in Room 214."
-    },
-    "item_joaqs_uniform": {
-      "name": "Asterion Student Uniform (Joaqs)",
-      "visibility": "public",
-      "notes": "Cobalt Wing integration lapel pin, Class-C evaluation badge."
-    },
-    "item_joaqs_id": {
-      "name": "Student ID — Joaqs Mercer",
       "visibility": "public",
       "notes": "Year 1 • Class C • Cobalt Wing Room 214."
     },
@@ -702,86 +182,160 @@
       "visibility": "public",
       "notes": "Scrawled riffs, sparring tells, and Ensemble notes."
     },
+    "item_mental_blueprint": {
+      "name": "Copied Blueprint (Old Campus Shaft)",
+      "visibility": "public",
+      "notes": "Stored in Joaqs's memory from Day 5 night detention; depicts a shaft beneath the Lower Training Grounds leading to the 'Vault of Echoes'."
+    },
+    "item_joaqs_uniform": {
+      "name": "Asterion Student Uniform (Joaqs)",
+      "visibility": "public",
+      "notes": "Cobalt Wing integration lapel pin, Class-C evaluation badge."
+    },
     "item_thane_archive_key": {
       "name": "Restricted Library Archives Iron Key",
       "visibility": "public",
       "notes": "Given by Prof. Thane on Day 5. Opens the Restricted Library Archives ONLY — not the Old Campus."
     },
-    "item_mental_blueprint": {
-      "name": "Copied Blueprint (Old Campus Shaft)",
+    "item_rael_uniform": {
+      "name": "Asterion Student Uniform (Rael)",
       "visibility": "public",
-      "notes": "Stored in Joaqs's memory from Day 5 night detention; depicts a shaft beneath the Lower Training Grounds leading to the 'Vault of Echoes'."
+      "notes": "Cobalt Wing integration lapel pin, Class-C evaluation badge."
+    },
+    "item_rael_keyboard": {
+      "name": "Portable Keyboard",
+      "visibility": "public",
+      "notes": "Rael's compact practice synth in Room 214."
+    },
+    "item_joaqs_id": {
+      "name": "Student ID — Joaqs Mercer",
+      "visibility": "public",
+      "notes": "Year 1 • Class C • Cobalt Wing Room 214."
     }
   },
-  "world_items": {},
-  "canon_facts": [
+  "team_sync": {
+    "active": true,
+    "label": "Bro-Sync (+2 Setup)",
+    "partners": [
+      "Rael",
+      "Joaqs"
+    ]
+  },
+  "calendar_commitments": [
     {
-      "id": "fact_placement_sandbag",
-      "fact": "Rael Varnhelm and Joaqs Mercer deliberately sandbagged Day 2 Placement Trials and were placed in Year 1 Class C; Mira Kazehana (Year 1 Class S) suspected it immediately.",
-      "valid_from_day": 2,
-      "invalidated_day": null,
-      "visibility": "public",
-      "epistemic_scope": "public"
+      "id": "cal_solgard_homework",
+      "title": "Solgard's Footwork & Structure Review",
+      "next_due_day": 7,
+      "due_slot": "Afternoon",
+      "time_label": "Combat Fundamentals",
+      "location": "Lower Training Grounds",
+      "status": "upcoming"
     },
     {
-      "id": "fact_airship_cover",
-      "fact": "On Day 1, Rael and Joaqs defeated the Airship Anomaly together; they lied to Voss so public kill credit went to Mira Kazehana.",
-      "valid_from_day": 1,
-      "invalidated_day": null,
-      "visibility": "public",
-      "epistemic_scope": "public"
+      "id": "cal_astrology_club",
+      "title": "Astrology & Fate Club Meeting",
+      "next_due_day": 7,
+      "due_slot": "Evening",
+      "time_label": "Tuesday 21:00",
+      "location": "Rooftop Observatory",
+      "status": "upcoming"
     },
     {
-      "id": "fact_rare_affinities",
-      "fact": "Prof. Thane confirmed both Discord (Rael) and Insight (Joaqs) are Rare-tier Affinities governed by the Rarity-Limitation Rule.",
-      "valid_from_day": 2,
-      "invalidated_day": null,
-      "visibility": "public",
-      "epistemic_scope": "public"
+      "id": "cal_ensemble_audition",
+      "title": "Joaqs's Ensemble Audition",
+      "next_due_day": 8,
+      "due_slot": "Afternoon",
+      "time_label": "Ensemble Hall Auditions",
+      "location": "Ensemble Hall",
+      "status": "upcoming"
     },
     {
-      "id": "fact_vanguard_doc",
-      "fact": "A redacted Day 5 archive file linked Regalus to the pre-collapse Cinder Wars Vanguard unit as an 'Unrestricted Discord asset'.",
-      "valid_from_day": 5,
-      "invalidated_day": null,
-      "visibility": "public",
-      "epistemic_scope": "public"
-    },
-    {
-      "id": "fact_dorms_locked",
-      "fact": "Mira Kazehana chose Cobalt Wing Room 215 over Sovereign Wing; Selene Vantal lives in Ensemble Wing (she only stayed in Room 215 Monday night due to patrols).",
-      "valid_from_day": 1,
-      "invalidated_day": null,
-      "visibility": "public",
-      "epistemic_scope": "public"
-    },
-    {
-      "id": "fact_thane_condition",
-      "fact": "Prof. Thane's Iron Key opens the Restricted Library Archives only, and he forbade entering the Old Campus prior to formal resonance-shielding training.",
-      "valid_from_day": 5,
-      "invalidated_day": null,
-      "visibility": "public",
-      "epistemic_scope": "public"
+      "id": "cal_midterm_festival",
+      "title": "Midterm Practical Trials & Campus Festival",
+      "next_due_day": 14,
+      "due_slot": "Morning",
+      "time_label": "Week 2 Evaluation",
+      "location": "Grand Hall & Courtyard",
+      "status": "upcoming"
     }
   ],
-  "retcons": [
+  "cast_directory": [
     {
-      "id": "ADR-001",
-      "title": "Day 7 Morning Director's Cut Rewind",
-      "visibility": "public",
-      "decision": "Rewound past the rushed Day 7 Midnight -> Day 8 Vault speedrun; 100% of Days 1–6 preserved intact."
+      "id": "mira",
+      "name": "Mira Kazehana",
+      "cohort": "Year 1",
+      "standing": "Class S",
+      "base": "Cobalt Wing Rm 215"
     },
     {
-      "id": "ADR-002",
-      "title": "Class Rank / Year / Rarity Separation",
-      "visibility": "public",
-      "decision": "Separated Year 1–4, Class S–F (Rael/Joaqs Yr1 Class C sandbagged; Mira Yr1 Class S), and Affinity Rarity; clarified Cobalt Wing vs. Sovereign Wing vs. Ensemble Wing."
+      "id": "selene",
+      "name": "Selene Vantal",
+      "cohort": "Year 1",
+      "standing": "Class A",
+      "base": "Ensemble Wing"
     },
     {
-      "id": "ADR-005",
-      "title": "Cadence Engine v1.2 / Resonance v1.2 Upgrade",
-      "visibility": "public",
-      "decision": "Upgraded from v1.1 d20/merged 4-box to 2d6 (6-/7-9/10-11/12+), split Harm 0/4 + Strain 0/4 with 0-penalty 3/4 Warning State, 3-tier recovery, 4-Zone Power Cards + 1-Line Pre-Roll Telegraph, Bro-Sync (Rael<->Joaqs), Universal Setup, and 2-Layer campaign.skin portability."
+      "id": "yune",
+      "name": "Yune Albescu",
+      "cohort": "Year 1",
+      "standing": "Class B (Academic)",
+      "base": "Library Wing"
+    },
+    {
+      "id": "hana",
+      "name": "Hana Orrik",
+      "cohort": "Year 1",
+      "standing": "Class B",
+      "base": "Cobalt Wing"
+    },
+    {
+      "id": "renn",
+      "name": "Renn",
+      "cohort": "Year 1",
+      "standing": "Class A",
+      "base": "East Annex"
+    },
+    {
+      "id": "voss",
+      "name": "Prof. Calden Voss",
+      "cohort": "Faculty",
+      "standing": "Head Discipline Officer",
+      "base": "Discipline Office"
+    },
+    {
+      "id": "solgard",
+      "name": "Instructor Bram Solgard",
+      "cohort": "Faculty",
+      "standing": "Combat Fundamentals",
+      "base": "Lower Training Grounds"
+    },
+    {
+      "id": "thane",
+      "name": "Prof. Aldric Thane",
+      "cohort": "Faculty",
+      "standing": "Affinity Theory",
+      "base": "Affinity Theory Classroom"
+    },
+    {
+      "id": "garrick",
+      "name": "Prof. Garrick",
+      "cohort": "Faculty",
+      "standing": "Combat History",
+      "base": "Combat History Classroom"
+    },
+    {
+      "id": "tobin",
+      "name": "Tobin",
+      "cohort": "Year 3",
+      "standing": "Class B",
+      "base": "Rooftop Observatory"
+    },
+    {
+      "id": "cassen",
+      "name": "Cassen",
+      "cohort": "Year 1",
+      "standing": "Class B",
+      "base": "Lower Training Grounds"
     }
   ],
   "active_setpiece": null

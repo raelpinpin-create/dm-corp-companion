@@ -48,3 +48,32 @@ export function replace(parent, ...children) {
   appendChildren(parent, children);
   return parent;
 }
+
+// Parse safe inline **bold** and *italic* into real DOM Text/strong/em nodes only.
+function parseInline(line) {
+  const out = [];
+  const re = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  let last = 0, m;
+  while ((m = re.exec(line)) !== null) {
+    if (m.index > last) out.push(document.createTextNode(line.slice(last, m.index)));
+    const tok = m[0];
+    if (tok.startsWith("**")) out.push(el("strong", null, tok.slice(2, -2)));
+    else out.push(el("em", null, tok.slice(1, -1)));
+    last = re.lastIndex;
+  }
+  if (last < line.length) out.push(document.createTextNode(line.slice(last)));
+  return out;
+}
+
+export function richTextNodes(text) {
+  const paras = String(text || "").split(/\n{2,}/);
+  return paras.map((p) => {
+    const lines = p.split("\n");
+    const kids = [];
+    lines.forEach((ln, idx) => {
+      if (idx > 0) kids.push(el("br"));
+      kids.push(...parseInline(ln));
+    });
+    return el("p", { class: "prose-p" }, ...kids);
+  });
+}

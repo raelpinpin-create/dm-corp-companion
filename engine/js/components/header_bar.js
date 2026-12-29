@@ -64,6 +64,7 @@ export function renderHeaderBar({ state, onOpenSeatModal, onOpenDemoAction, onSe
 
   if (state.demoMode) {
     const simActions = [
+      ["beat", "Simulate DM Beat"],
       ["split", "Simulate Split Scene"],
       ["telegraph", "Simulate Telegraph"],
       ["boss", "Simulate Boss Break"],

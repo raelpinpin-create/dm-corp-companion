@@ -44,7 +44,37 @@
         "public_state": {
           ".read": "auth != null && ((auth.token.firebase.sign_in_provider === 'password' && root.child('dm_corp_admins').child(auth.uid).val() === true) || (root.child('dm_corp/' + $roomSlug + '/meta/auth/locked').val() !== true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/active').val() === true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/ver').val() === root.child('dm_corp/' + $roomSlug + '/meta/auth/ver').val()))",
           ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && root.child('dm_corp_admins').child(auth.uid).val() === true",
-          ".validate": "!newData.exists() || (!newData.child('dm_secret').exists() && !newData.child('forbidden_public_terms').exists() && (!newData.child('campaign/dice_mode').exists() || newData.child('campaign/dice_mode').val() === '2d6'))"
+          ".validate": "!newData.exists() || (!newData.child('dm_secret').exists() && !newData.child('forbidden_public_terms').exists() && !newData.child('bonds').exists() && !newData.child('clocks').exists() && !newData.child('quests').exists() && (!newData.child('campaign/dice_mode').exists() || newData.child('campaign/dice_mode').val() === '2d6'))"
+        },
+        "story_feed": {
+          ".read": "auth != null && ((auth.token.firebase.sign_in_provider === 'password' && root.child('dm_corp_admins').child(auth.uid).val() === true) || (root.child('dm_corp/' + $roomSlug + '/meta/auth/locked').val() !== true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/active').val() === true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/ver').val() === root.child('dm_corp/' + $roomSlug + '/meta/auth/ver').val()))",
+          ".indexOn": ["created_at", "status"],
+          "$msgId": {
+            ".write": "auth != null && ((auth.token.firebase.sign_in_provider === 'password' && root.child('dm_corp_admins').child(auth.uid).val() === true) || (root.child('dm_corp/' + $roomSlug + '/meta/auth/locked').val() !== true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/active').val() === true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/ver').val() === root.child('dm_corp/' + $roomSlug + '/meta/auth/ver').val() && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid && (newData.child('kind').val() === 'player' || newData.child('kind').val() === 'roll') && newData.child('author_id').val() === root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/seat').val() && newData.child('status').val() === 'live'))",
+            ".validate": "!newData.exists() || newData.hasChildren(['id', 'kind', 'author_id', 'author_name', 'uid', 'text', 'status', 'created_at'])",
+            "id": { ".validate": "newData.isString() && newData.val() === $msgId" },
+            "kind": { ".validate": "newData.val() === 'narration' || newData.val() === 'player' || newData.val() === 'roll' || newData.val() === 'system'" },
+            "author_id": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,24}$/)" },
+            "author_name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64" },
+            "uid": { ".validate": "newData.isString()" },
+            "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4000" },
+            "tag": { ".validate": "newData.val() === 'rp' || newData.val() === 'ooc'" },
+            "scene_label": { ".validate": "newData.isString() && newData.val().length <= 140" },
+            "status": { ".validate": "newData.val() === 'live' || newData.val() === 'read_by_dm'" },
+            "roll": {
+              ".validate": "newData.hasChildren(['dice', 'total', 'outcome'])",
+              "dice": {
+                "0": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6" },
+                "1": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6" }
+              },
+              "total": { ".validate": "newData.isNumber()" },
+              "outcome": { ".validate": "newData.isString()" },
+              "source": { ".validate": "newData.val() === 'digital' || newData.val() === 'manual'" },
+              "label": { ".validate": "newData.isString() && newData.val().length <= 160" }
+            },
+            "created_at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "$other": { ".validate": false }
+          }
         },
         "spotlight": {
           ".read": "auth != null && ((auth.token.firebase.sign_in_provider === 'password' && root.child('dm_corp_admins').child(auth.uid).val() === true) || (root.child('dm_corp/' + $roomSlug + '/meta/auth/locked').val() !== true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/active').val() === true && root.child('dm_corp/' + $roomSlug + '/members/' + auth.uid + '/ver').val() === root.child('dm_corp/' + $roomSlug + '/meta/auth/ver').val()))",

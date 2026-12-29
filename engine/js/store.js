@@ -1,9 +1,10 @@
-// Immutable pub/sub store & RTDB slash-path patcher
+// Immutable pub/sub store & RTDB slash-path patcher (Zero-Spoiler v2)
 const listeners = new Set();
 
 const state = {
   config: null,
   publicState: null,
+  storyFeed: {},
   spotlight: null,
   telegraph: null,
   recentRolls: {},
@@ -11,28 +12,23 @@ const state = {
   seat: null, // pc_id or "party"
   enrolled: false,
   demoMode: false,
-  conn: "connecting", // "live" | "demo" | "offline" | "error"
+  conn: "connecting",
   errorMsg: "",
-  activeTab: "me", // mobile: me | bonds | world
+  mobileTab: "story", // story | sheet | campus
+  railTab: "me", // desktop side rail: me | partner | campus
   diceInputMode: localStorage.getItem("dmc_dice_mode") === "manual" ? "manual" : "digital",
   polarity: localStorage.getItem("dmc_polarity") || "auto",
   skinOverride: null,
-  lastDiceResult: null,
   toast: "",
 };
 
 let toastTimer = null;
 
 export function getState() { return state; }
-
-export function subscribe(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
-export function patch(partial) {
+export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export function patch(partial, silent = false) {
   Object.assign(state, partial);
-  for (const fn of listeners) fn(state);
+  if (!silent) for (const fn of listeners) fn(state);
 }
 
 export function showToast(msg, ms = 2400) {
@@ -73,11 +69,8 @@ export function isOnCamera(pcId) {
 }
 
 export function trackStatusKey(val, maxVal) {
-  const v = Number(val) || 0;
-  const m = Math.max(1, Number(maxVal) || 4);
-  if (v >= m) return "max";
-  if (v === m - 1) return "warn";
-  return "clear";
+  const v = Number(val) || 0, m = Math.max(1, Number(maxVal) || 4);
+  return v >= m ? "max" : v === m - 1 ? "warn" : "clear";
 }
 
 export function applyRtdbPatch(rootObj, relPath, val) {

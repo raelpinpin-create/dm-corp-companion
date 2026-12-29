@@ -1,11 +1,13 @@
+// DM Corp v2026.2 Companion v2 — Live Story + In-UI Chat + Voice + Zero-Spoiler Side Rail
 import { renderHeaderBar } from "./components/header_bar.js";
 import { renderPcCard } from "./components/pc_card.js";
 import { renderSeatPicker } from "./components/seat_picker.js";
-import { createDiceDialogController, renderRecentRolls, renderTelegraphCard } from "./components/telegraph_dice.js";
-import { renderBondsPanel, renderSetpieceBanner, renderWorldPanel } from "./components/world_drawers.js";
+import { createStoryStageController } from "./components/story_feed.js";
+import { createDiceDialogController, renderTelegraphCard } from "./components/telegraph_dice.js";
+import { renderCampusPanel, renderSetpieceBanner } from "./components/world_drawers.js";
 import { el, replace } from "./dom_safe.js";
 import { closeDialogSmooth, initPopoverFallback, runViewTransition, wireDialogLightDismiss } from "./overlay_fx.js";
-import { getSkin, getState, isSplitScene, patch, setPolarity, showToast, subscribe } from "./store.js";
+import { getSkin, getState, patch, setPolarity, showToast, subscribe } from "./store.js";
 import { createTransport } from "./transport.js";
 
 export async function bootCompanion(cfg) {
@@ -13,9 +15,41 @@ export async function bootCompanion(cfg) {
   const root = document.getElementById("app") || document.body;
   patch({ config: cfg });
   let transport = createTransport(cfg);
-  const diceDlg = createDiceDialogController({ getStateFn: getState, onSubmitRoll: (id, r) => transport.client.writeRoll(id, r) });
+
+  const diceDlg = createDiceDialogController({
+    getStateFn: getState,
+    onSubmitRoll: (id, r) => transport.client.writeRoll(id, r),
+  });
   const seatDlg = el("dialog", { class: "sheet-dialog", closedby: "any", "aria-labelledby": "seat-dlg-title" });
-  wireDialogLightDismiss(seatDlg); document.body.appendChild(seatDlg);
+  wireDialogLightDismiss(seatDlg);
+  document.body.appendChild(seatDlg);
+
+  // Persistent DOM mounts so live Firebase SSE never wipes textarea focus or stops voice dictation!
+  const headerMount = el("div", { class: "hdr-mount" });
+  const bossMount = el("div", { class: "boss-mount" });
+  const railTabsMount = el("div", { class: "rail-tabs" });
+  const railBodyMount = el("div", { class: "rail-body" });
+  const dockMount = el("nav", { class: "bottom-dock", "aria-label": "Main navigation" });
+  const toastMount = el("div", { class: "toast-mount" });
+  let mountedShell = false;
+
+  const storyStage = createStoryStageController({
+    onSend: async ({ text, tag }) => {
+      const st = getState();
+      if (!st.seat || st.seat === "party") return;
+      const pcName = st.publicState?.pcs?.[st.seat]?.name?.split(" ")[0] || st.seat;
+      await transport.client.writeStoryMessage(st.seat, { kind: "player", author_name: pcName, text, tag });
+    },
+    onOpenDice: () => {
+      const st = getState();
+      const pcs = Object.keys(st.publicState?.pcs || {});
+      const primary = st.seat && st.seat !== "party" && pcs.includes(st.seat) ? st.seat : pcs[0];
+      diceDlg.open({ pcId: primary });
+    },
+  });
+
+  const sideRail = el("aside", { class: "side-rail", "aria-label": "Character and schedule" }, bossMount, railTabsMount, railBodyMount);
+  const playground = el("main", { class: "playground" }, storyStage.root, sideRail);
 
   function openSeatModal() {
     const st = getState(), pcs = Object.entries(st.publicState?.pcs || {});
@@ -38,7 +72,12 @@ export async function bootCompanion(cfg) {
   function demoAct(act) {
     if (transport.mode !== "demo") return;
     const st = getState(), pub = structuredClone(st.publicState || {}), ks = Object.keys(pub.pcs || {}), p0 = ks[0] || "rael", p1 = ks[1] || "joaqs";
-    if (act === "split") {
+    if (act === "beat") {
+      const id = `m_dm_${Date.now()}`;
+      transport.client.setDemoState({
+        storyFeed: { ...(st.storyFeed || {}), [id]: { id, kind: "narration", author_id: "dm", author_name: "DM", scene_label: "Day 7 Morning · Chalkboard", text: "Mira folds her arms near the window, breeze catching her sleeve. *\"We can argue in circles or actually ask Thane what drills we need to pass first.\"* What do you do?", tag: "rp", status: "live", created_at: Date.now() } },
+      });
+    } else if (act === "split") {
       if (pub.pcs[p0]) pub.pcs[p0].location = "Lower Training Grounds";
       if (pub.pcs[p1]) pub.pcs[p1].location = "Ensemble Hall";
       transport.client.setDemoState({ publicState: pub, spotlight: { mode: "split", lane: "action", scene_label: "Scene A — Lower Training Grounds", active_pc_ids: [p0] } });
@@ -62,42 +101,73 @@ export async function bootCompanion(cfg) {
     h.dataset.showHarm = skin.show_harm === false ? "false" : "true";
     h.dataset.slot = st.publicState?.campaign?.current_slot || "Morning";
     h.dataset.polarity = st.polarity;
-    const toast = st.toast ? el("div", { class: "toast", role: "status", "aria-live": "polite" }, st.toast) : null;
+    h.dataset.mobileTab = st.mobileTab;
+
+    replace(toastMount, st.toast ? el("div", { class: "toast", role: "status", "aria-live": "polite" }, st.toast) : null);
+
     if (!st.enrolled) {
+      mountedShell = false;
       replace(root, renderSeatPicker({
         state: st, isLive: transport.mode === "live",
         onJoin: async (seat, code) => { if (transport.mode === "live") await transport.join(seat, code); runViewTransition(() => patch({ seat, enrolled: true })); },
         onDemo: async () => { transport.client.stop?.(); transport = createTransport({ ...cfg, apiKey: "", databaseURL: "" }); await transport.client.start(); patch({ enrolled: false, demoMode: true }); },
-      }), toast); return;
+      }), toastMount);
+      return;
     }
-    const pcs = Object.entries(st.publicState?.pcs || {});
-    const primary = st.seat && st.seat !== "party" && st.publicState?.pcs?.[st.seat] ? st.seat : pcs[0]?.[0];
-    const partner = pcs.find(([id]) => id !== primary);
-    const pulse = partner ? el("div", { class: "partner-pulse" },
-      el("span", null, el("strong", null, partner[1].name?.split(" ")[0] || partner[0]), ` · ${skin.show_harm === false ? "" : `${partner[1].harm || 0}/4 · `}${partner[1].stress || 0}/${partner[1].max_stress || 4}`),
-      isSplitScene() ? el("span", { class: "pill" }, `📍 ${partner[1].location || "?"}`) : el("span", { class: "muted" }, "Same scene")) : null;
 
-    const dock = el("nav", { class: "bottom-dock", "aria-label": "Main navigation" }, ...[["me", "Me", "✦"], ["bonds", "Bonds", "◆"], ["world", "World", "◷"], ["roll", "Roll", "🎲"]].map(([k, l, ic]) => {
-      const b = el("button", { type: "button", class: "dock-btn", "aria-current": k !== "roll" && st.activeTab === k ? "page" : undefined }, el("span", { "aria-hidden": "true" }, ic), el("span", null, l), k === "roll" && st.telegraph ? el("span", { class: "dock-dot" }) : null);
-      b.addEventListener("click", () => (k === "roll" ? diceDlg.open({ pcId: primary }) : patch({ activeTab: k }))); return b;
+    if (!mountedShell) {
+      replace(root, headerMount, playground, dockMount, toastMount);
+      mountedShell = true;
+    }
+
+    replace(headerMount, renderHeaderBar({
+      state: st, onOpenSeatModal: openSeatModal, onOpenDemoAction: demoAct,
+      onSetPolarity: setPolarity, onSetSkin: (sk) => patch({ skinOverride: sk }),
     }));
 
-    replace(root,
-      renderHeaderBar({ state: st, onOpenSeatModal: openSeatModal, onOpenDemoAction: demoAct, onSetPolarity: setPolarity, onSetSkin: (sk) => patch({ skinOverride: sk }) }),
-      el("main", { class: "shell" },
-        renderSetpieceBanner(st),
-        renderTelegraphCard({
-          state: st,
-          onCommitTelegraph: (t) => diceDlg.open({ pcId: t.pc_id, stat: t.stat, rank_mod: t.rank_mod, sync_mod: t.sync_mod || 0, surge_mod: t.surge_mod || 0, tag_mod: t.tag_mod || 0, label: t.action, telegraph_id: t.id }),
-          onReplyTelegraph: async (t, dec) => { await transport.client.writeTelegraphReply(t.pc_id, t.id, dec); showToast(`Sent ${dec.toUpperCase()}`); },
-        }),
-        el("section", { class: "view-panel", dataset: { active: String(st.activeTab === "me") } },
-          el("div", { class: "party-grid" }, ...pcs.map(([pid, pc]) => renderPcCard({ pcId: pid, pc, allItems: st.publicState?.items || {}, secondaryOnMobile: pid !== primary, onTapStat: (id, stat) => diceDlg.open({ pcId: id, stat }) }))),
-          pulse, renderRecentRolls(st)),
-        el("section", { class: "view-panel", dataset: { active: String(st.activeTab === "bonds") } }, renderBondsPanel(st)),
-        el("section", { class: "view-panel", dataset: { active: String(st.activeTab === "world") } }, renderWorldPanel(st))
-      ), dock, toast
-    );
+    const telNode = renderTelegraphCard({
+      state: st,
+      onCommitTelegraph: (t) => diceDlg.open({ pcId: t.pc_id, stat: t.stat, rank_mod: t.rank_mod, sync_mod: t.sync_mod || 0, surge_mod: t.surge_mod || 0, tag_mod: t.tag_mod || 0, label: t.action, telegraph_id: t.id }),
+      onReplyTelegraph: async (t, dec) => { await transport.client.writeTelegraphReply(t.pc_id, t.id, dec); showToast(`Sent ${dec.toUpperCase()}`); },
+    });
+    storyStage.update(st, telNode);
+
+    replace(bossMount, renderSetpieceBanner(st));
+
+    const pcs = Object.entries(st.publicState?.pcs || {});
+    const primary = st.seat && st.seat !== "party" && st.publicState?.pcs?.[st.seat] ? st.seat : pcs[0]?.[0];
+    const partner = pcs.find(([id]) => id !== primary)?.[0] || primary;
+
+    const rTab = st.mobileTab === "campus" ? "campus" : st.railTab;
+    replace(railTabsMount, ...[["me", "My Sheet"], ["partner", "Partner"], ["campus", "Campus"]].map(([k, lbl]) => {
+      const b = el("button", { type: "button", class: "mode-tab", "aria-pressed": String(rTab === k) }, lbl);
+      b.addEventListener("click", () => patch({ railTab: k, mobileTab: k === "campus" ? "campus" : "sheet" }));
+      return b;
+    }));
+
+    if (rTab === "campus") {
+      replace(railBodyMount, renderCampusPanel(st));
+    } else {
+      const pid = rTab === "partner" ? partner : primary;
+      const pc = st.publicState?.pcs?.[pid];
+      replace(railBodyMount, pc ? renderPcCard({
+        pcId: pid, pc, allItems: st.publicState?.items || {},
+        teamSync: st.publicState?.team_sync || null,
+        onTapStat: (id, stat) => diceDlg.open({ pcId: id, stat }),
+      }) : null);
+    }
+
+    replace(dockMount, ...[["story", "Story", "📖"], ["sheet", "Sheet", "✦"], ["campus", "Campus", "◷"], ["roll", "Roll", "🎲"]].map(([k, l, ic]) => {
+      const b = el("button", { type: "button", class: "dock-btn", "aria-current": k !== "roll" && st.mobileTab === k ? "page" : undefined },
+        el("span", { "aria-hidden": "true" }, ic), el("span", null, l),
+        k === "roll" && st.telegraph ? el("span", { class: "dock-dot" }) : null
+      );
+      b.addEventListener("click", () => {
+        if (k === "roll") diceDlg.open({ pcId: primary });
+        else patch({ mobileTab: k, ...(k === "campus" ? { railTab: "campus" } : k === "sheet" && st.railTab === "campus" ? { railTab: "me" } : {}) });
+      });
+      return b;
+    }));
   }
 
   subscribe(render);

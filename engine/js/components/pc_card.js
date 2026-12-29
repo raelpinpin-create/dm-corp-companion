@@ -28,7 +28,7 @@ function renderTrack(kind, label, val, maxVal, statusText) {
   );
 }
 
-export function renderPcCard({ pcId, pc, allItems, secondaryOnMobile, onTapStat }) {
+export function renderPcCard({ pcId, pc, allItems, teamSync, onTapStat }) {
   const skin = getSkin();
   const statLabels = skin.stats || { body: "Body", mind: "Mind", craft: "Craft", heart: "Heart" };
   const split = isSplitScene();
@@ -97,7 +97,7 @@ export function renderPcCard({ pcId, pc, allItems, secondaryOnMobile, onTapStat 
     "article",
     {
       class: "pc-card",
-      dataset: { camera: split && onCam ? "on" : "off", secondary: secondaryOnMobile ? "true" : "false" },
+      dataset: { camera: split && onCam ? "on" : "off" },
     },
     el("div", { class: "pc-head" },
       el("div", { style: "min-inline-size: 0; display: grid; gap: 0.1rem" },
@@ -106,6 +106,7 @@ export function renderPcCard({ pcId, pc, allItems, secondaryOnMobile, onTapStat 
       ),
       el("div", { style: "display: grid; justify-items: end; gap: 0.25rem; flex-shrink: 0" },
         el("span", { class: "pill pill-accent" }, [spec.name, spec.category, spec.rank].filter(Boolean).join(" · ")),
+        teamSync?.active ? el("span", { class: "pill pill-gold" }, `✦ ${teamSync.label || "Bro-Sync (+2 Setup)"}`) : null,
         camPill
       )
     ),

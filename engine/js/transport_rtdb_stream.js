@@ -4,12 +4,13 @@ import { applyRtdbPatch, getState, patch } from "./store.js";
 export function createRtdbStreamTransport(cfg, authRef) {
   let closed = false, lastEventAt = Date.now(), roomData = {}, watchdog = null, streams = [];
   const base = `${cfg.databaseURL.replace(/\/$/, "")}/dm_corp/${encodeURIComponent(cfg.roomSlug)}`;
-  const nodes = ["public_state", "spotlight", "telegraph", "recent_rolls"];
+  const nodes = ["public_state", "story_feed", "spotlight", "telegraph", "recent_rolls"];
 
   const sync = (next) => {
     roomData = next && typeof next === "object" ? next : {};
     patch({
       publicState: roomData.public_state || getState().publicState,
+      storyFeed: roomData.story_feed || {},
       spotlight: roomData.spotlight || null,
       telegraph: roomData.telegraph || null,
       recentRolls: roomData.recent_rolls || {},
@@ -72,7 +73,7 @@ export function createRtdbStreamTransport(cfg, authRef) {
     for (const n of nodes) {
       const r = await fetch(`${base}/${n}.json${q}`);
       if (r.status === 401 || r.status === 403) throw new Error(`HTTP ${r.status}`);
-      init[n] = await r.json();
+      init[n] = (await r.json()) || (n === "story_feed" || n === "recent_rolls" ? {} : null);
     }
     const seat = getState().seat;
     if (seat && seat !== "party") {
@@ -100,6 +101,18 @@ export function createRtdbStreamTransport(cfg, authRef) {
     document.removeEventListener("visibilitychange", onVis); window.removeEventListener("online", onVis);
     streams.forEach((c) => c.abort()); streams = [];
   };
+
+  const writeStoryMessage = async (seatId, msgObj) => {
+    const auth = await ensureAnonAuth(cfg, false); authRef.current = auth;
+    const id = msgObj.id || `m_${Date.now()}_${Math.floor(Math.random() * 9000 + 1000)}`;
+    const payload = { ...msgObj, id, author_id: seatId, uid: auth.uid, status: "live", created_at: Date.now() };
+    const r = await fetch(`${base}/story_feed/${encodeURIComponent(id)}.json?auth=${encodeURIComponent(auth.idToken)}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    if (!r.ok) throw new Error(`Send failed (${r.status})`);
+    return payload;
+  };
+
   const writeRoll = async (pcId, rollObj) => {
     const auth = await ensureAnonAuth(cfg, false); authRef.current = auth;
     const payload = { ...rollObj, uid: auth.uid };
@@ -111,8 +124,19 @@ export function createRtdbStreamTransport(cfg, authRef) {
       throw new Error(`Roll rejected (HTTP ${r.status})`);
     }
     if (!r.ok) throw new Error(`Roll sync failed (${r.status})`);
+    // Mirror crisp inline roll card into live story_feed so both friends see it immediately
+    const pcName = getState().publicState?.pcs?.[pcId]?.name?.split(" ")[0] || pcId;
+    await writeStoryMessage(pcId, {
+      id: `mr_${rollObj.roll_id}`,
+      kind: "roll",
+      author_name: pcName,
+      text: rollObj.label || `${rollObj.stat} Check`,
+      tag: "rp",
+      roll: { dice: rollObj.dice, total: rollObj.total, outcome: rollObj.outcome, source: rollObj.source, label: rollObj.label || "" },
+    }).catch(() => {});
     return payload;
   };
+
   const writeTelegraphReply = async (pcId, telegraphId, decision, note = "") => {
     const auth = await ensureAnonAuth(cfg, false); authRef.current = auth;
     const r = await fetch(`${base}/players/${encodeURIComponent(pcId)}/telegraph_reply.json?auth=${encodeURIComponent(auth.idToken)}`, {
@@ -122,5 +146,6 @@ export function createRtdbStreamTransport(cfg, authRef) {
     if (!r.ok) throw new Error(`Reply failed (${r.status})`);
     return true;
   };
-  return { start, stop, reconnect, writeRoll, writeTelegraphReply };
+
+  return { start, stop, reconnect, writeRoll, writeStoryMessage, writeTelegraphReply };
 }
