@@ -83,10 +83,10 @@ export async function ensureAnonAuth(cfg, forceRefresh = false) {
 }
 
 export async function enrollMember(cfg, auth, seat, tableCode, ver = 1) {
-  const url = `${cfg.databaseURL.replace(/\/$/, "")}/dm_corp/${encodeURIComponent(cfg.roomSlug)}/members/${encodeURIComponent(auth.uid)}.json`;
+  const url = `${cfg.databaseURL.replace(/\/$/, "")}/dm_corp/${encodeURIComponent(cfg.roomSlug)}/members/${encodeURIComponent(auth.uid)}.json?auth=${encodeURIComponent(auth.idToken)}`;
   const resp = await fetch(url, {
     method: "PUT",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.idToken}` },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ seat, active: true, ver: Number(ver) || 1, code: tableCode.trim(), joined_at: Date.now() }),
   });
   if (resp.status === 401 || resp.status === 403) {
@@ -98,8 +98,8 @@ export async function enrollMember(cfg, auth, seat, tableCode, ver = 1) {
 }
 
 export async function fetchMemberVer(cfg, auth) {
-  const url = `${cfg.databaseURL.replace(/\/$/, "")}/dm_corp/${encodeURIComponent(cfg.roomSlug)}/members/${encodeURIComponent(auth.uid)}/ver.json`;
-  const resp = await fetch(url, { headers: { Authorization: `Bearer ${auth.idToken}` } });
+  const url = `${cfg.databaseURL.replace(/\/$/, "")}/dm_corp/${encodeURIComponent(cfg.roomSlug)}/members/${encodeURIComponent(auth.uid)}/ver.json?auth=${encodeURIComponent(auth.idToken)}`;
+  const resp = await fetch(url);
   if (!resp.ok) return 1;
   const v = await resp.json();
   return Number(v) || 1;

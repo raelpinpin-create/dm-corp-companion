@@ -46,7 +46,7 @@ export function createRtdbStreamTransport(cfg, authRef) {
   const openStream = async (node, prefix) => {
     const ctrl = new AbortController(); streams.push(ctrl);
     try {
-      const r = await fetch(`${base}/${node}.json`, { headers: { Accept: "text/event-stream", Authorization: `Bearer ${authRef.current.idToken}` }, signal: ctrl.signal });
+      const r = await fetch(`${base}/${node}.json?auth=${encodeURIComponent(authRef.current.idToken)}`, { headers: { Accept: "text/event-stream" }, signal: ctrl.signal });
       if (r.status === 401) return reconnect(true);
       if (!r.ok || !r.body) return fallbackES(node, prefix);
       const rd = r.body.getReader(), dec = new TextDecoder();
@@ -67,16 +67,16 @@ export function createRtdbStreamTransport(cfg, authRef) {
 
   const startStreams = async () => {
     streams.forEach((c) => c.abort()); streams = [];
-    const hdr = { Authorization: `Bearer ${authRef.current.idToken}` };
+    const q = `?auth=${encodeURIComponent(authRef.current.idToken)}`;
     const init = {};
     for (const n of nodes) {
-      const r = await fetch(`${base}/${n}.json`, { headers: hdr });
+      const r = await fetch(`${base}/${n}.json${q}`);
       if (r.status === 401 || r.status === 403) throw new Error(`HTTP ${r.status}`);
       init[n] = await r.json();
     }
     const seat = getState().seat;
     if (seat && seat !== "party") {
-      const rr = await fetch(`${base}/players/${encodeURIComponent(seat)}/rolls.json`, { headers: hdr });
+      const rr = await fetch(`${base}/players/${encodeURIComponent(seat)}/rolls.json${q}`);
       if (rr.ok) init.players = { [seat]: { rolls: (await rr.json()) || {} } };
     }
     sync(init);
@@ -103,10 +103,10 @@ export function createRtdbStreamTransport(cfg, authRef) {
   const writeRoll = async (pcId, rollObj) => {
     const auth = await ensureAnonAuth(cfg, false); authRef.current = auth;
     const payload = { ...rollObj, uid: auth.uid };
-    const url = `${base}/players/${encodeURIComponent(pcId)}/rolls/${encodeURIComponent(rollObj.roll_id)}.json`;
-    const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.idToken}` }, body: JSON.stringify(payload) });
+    const url = `${base}/players/${encodeURIComponent(pcId)}/rolls/${encodeURIComponent(rollObj.roll_id)}.json?auth=${encodeURIComponent(auth.idToken)}`;
+    const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     if (r.status === 403 || r.status === 401) {
-      const ex = await fetch(url, { headers: { Authorization: `Bearer ${auth.idToken}` } });
+      const ex = await fetch(url);
       if (ex.ok) { const d = await ex.json(); if (d?.roll_id === rollObj.roll_id) return d; }
       throw new Error(`Roll rejected (HTTP ${r.status})`);
     }
@@ -115,8 +115,8 @@ export function createRtdbStreamTransport(cfg, authRef) {
   };
   const writeTelegraphReply = async (pcId, telegraphId, decision, note = "") => {
     const auth = await ensureAnonAuth(cfg, false); authRef.current = auth;
-    const r = await fetch(`${base}/players/${encodeURIComponent(pcId)}/telegraph_reply.json`, {
-      method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.idToken}` },
+    const r = await fetch(`${base}/players/${encodeURIComponent(pcId)}/telegraph_reply.json?auth=${encodeURIComponent(auth.idToken)}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid: auth.uid, telegraph_id: telegraphId, decision, note: String(note || "").slice(0, 400), created_at: Date.now() }),
     });
     if (!r.ok) throw new Error(`Reply failed (${r.status})`);
